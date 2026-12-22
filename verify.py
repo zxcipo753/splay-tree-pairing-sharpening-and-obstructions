@@ -118,7 +118,7 @@ def pairing_test():
         counts = [x + y for x, y in zip(counts, local)]
     assert min(counts) > 0
     print(
-        "A   6 integer tail certificates and 96 reset/split traces, case counts", counts
+        "T1    6 integer tail certificates and 96 reset/split traces, case counts", counts
     )
 
 
@@ -156,7 +156,7 @@ def phase_test():
             2 * min(abs(a), abs(b)) if a * b > 0 else 0
         )
     print(
-        "B/4 4,950 gap pairs, 37 rational phases, tiny drops and variation identities"
+        "T2/11 4,950 gap pairs, 37 rational phases, tiny drops and variation identities"
     )
 
 
@@ -224,7 +224,7 @@ def sorting_test():
                     p += 1
                 assert h * sum(x >= h for x in first) <= (p + 1) * V
     print(
-        "C1  %d permutations through size 8, exact code lengths and 21 variation tests"
+        "T5/6  %d permutations through size 8, exact code lengths and 21 variation tests"
         % total
     )
 
@@ -374,7 +374,7 @@ def snapshots():
             )
             T = rot(T, v // 2)
     print(
-        "1/2 %d exhaustive snapshot pairs and 4,100 shallow-hit prefix bounds" % pairs
+        "T7/8  %d exhaustive snapshot pairs and 4,100 shallow-hit prefix bounds" % pairs
     )
 
 
@@ -411,7 +411,7 @@ def drift_test():
                                             assert abs(d[v] - d[w] - g0) <= 4 * D + C
                     checks += 1
     print(
-        "E   %d two-rotation drift histories with nulls, transfers and activation"
+        "T4    %d two-rotation drift histories with nulls, transfers and activation"
         % checks
     )
 
@@ -743,7 +743,7 @@ def witness(h, r, rounds):
 
 
 def periodic_test():
-    print("3   four-key directed diameter", max(map(len, TABLE.values())))
+    print("T12   four-key directed diameter", max(map(len, TABLE.values())))
     for h in (5, 8, 16, 32):
         a, d = witness(h, h, 1)
         b, k = witness(h, h, 4)
@@ -788,24 +788,106 @@ def live_test():
                         if (v, w) in live:
                             live.add((src, w))
                             retained.add((src, p, v, w))
-                assert len(events) - late <= (tau + 1) * (n + late + len(retained))
-                assert len(live) <= n + late + len(retained)
+                # Each creator in these sorting plays grows just one list.
+                # A membership is uniquely specified by (creator, member).
+                dead = sum(p < tau and v not in used for src, p, v, w in events)
+                starts = {(0, w) for w in pi if (0, w) in live}
+                starts.update(
+                    (v, w) for src, p, v, w in events if p >= tau and (v, w) in live
+                )
+                Z = len(starts)
+                Astar = len(retained)
+                assert live == starts | {(v, w) for _, _, v, w in retained}
+                assert len(live) == Z + Astar
+                assert dead <= n + late
+                assert len(events) - late - dead <= tau * (Z + Astar)
+                assert len(events) - late <= n + late + tau * (Z + Astar)
+
+                # Count unit changes with a bottom and a spare top label.
+                # Each start raises a free element to G and settles it.
+                G = 4 + (n - 1).bit_length()
+
+                def label(gap):
+                    assert 1 <= gap <= n
+                    return 1 + gap.bit_length()
+
+                paid = sum(G - 1 + G - label(w - u) for u, w in starts)
+                falls = ties = 0
+                exits = set(live)
                 active = defaultdict(list)
                 active[0] = [v for v in pi if (0, v) in live]
                 for event in events:
                     src, p, v, w = event
                     if event in retained:
                         assert abs(active[src].index(v) - active[src].index(w)) == 1
+                        # Here the permanent priorities are the keys themselves.
+                        win, lose = label(v - src), label(w - src)
+                        drop = lose - label(w - v)
+                        tie = int(win == lose)
+                        assert 1 <= win - tie < lose < G
+                        assert drop >= tie
+                        falls += drop
+                        ties += tie
+                        exits.remove((src, w))
                     if (src, w) in live:
                         active[src].remove(w)
                     if (v, w) in live:
                         assert p >= tau or event in retained
                         active[v].insert(0, w)
+                # Delete the final survivors as well as the omitted losers.
+                clears = sum(label(w - u) - 1 for u, w in exits)
+                assert len(exits) == Z and ties <= falls <= G * Z
+                assert paid + falls + clears == 2 * (G - 1) * Z
+                V = paid + falls + clears + 2 * ties
+                assert V <= 4 * G * Z and Astar <= G * Z + 2 * tau * V
                 checked += 1
     print(
-        "B+  %d geometric tail, backward closure and projected adjacency checks"
+        "T3/4  %d projections with paid starts, dead targets and unit changes"
         % checked
     )
+
+
+def worked_junction():
+    """The ten-key junction in Section 3, with doubled symbol coordinates."""
+
+    def leaf(k):
+        return k, None, None
+
+    at_five = (5, (4, leaf(3), None), (6, None, leaf(7)))
+    S = (10, (2, leaf(1), (8, at_five, leaf(9))), None)
+    at_six = (6, leaf(5), (8, leaf(7), (9, None, leaf(10))))
+    T = (1, None, (4, (3, leaf(2), None), at_six))
+    assert inorder(S) == inorder(T) == list(range(1, 11))
+    before, _ = info(T)
+    after, _ = info(rot(T, 6))
+
+    def side_list(depth, owner, right):
+        # children() sorts by inorder key. Right lists run in reverse.
+        (block,) = (
+            b for b in children(S, depth, 2 * owner) if (b[0] > 2 * owner) == right
+        )
+        return block[::-1] if right else block
+
+    parent = side_list(before, 1, True)
+    old = side_list(before, 4, True)
+    assert parent == [21, 20, 8, 4, 3] and old == [18, 16, 12, 10, 9]
+    assert side_list(after, 1, True) == parent[:2] + [12] + parent[3:]
+    assert side_list(after, 6, False) == [8, 10] + side_list(before, 6, False)
+    assert side_list(after, 4, True) == old[4:]
+    assert side_list(after, 6, True) == old[:2] + side_list(before, 6, True)
+    change = {v: after[v] - before[v] for v in before}
+    shift = before[8] - before[12]
+    for v in old[:2]:
+        updated = shift + change[v] - change[12]
+        assert shift == updated == -1
+        assert before[v] - before[8] == after[v] - after[12] - updated
+    assert before[16] - before[8] == 2
+    for v, u, expected in ((12, 2, (1, 0)), (10, 12, (0, 1)), (8, 12, (-2, 0))):
+        offset = before[v] - before[u] - 1
+        updated = offset + change[v] - change[u]
+        assert after[v] - after[u] - updated == 1
+        assert (offset, updated) == expected
+    print("Sec 3 ten-key junction, parent exchange, child lists and signed offsets")
 
 
 def junction_test():
@@ -844,7 +926,7 @@ def junction_test():
         assert inorder(S) == inorder(T) and rot(U, top) == T
         assert len(path(T, v)) == len(path(U, top)) == 3 and splay(S, 1) == S
         assert variation(S, U) - variation(S, T) == 2 * r
-    print("C2  8 exact sentinel increments from reversible depth-two rotations")
+    print("T10   8 exact sentinel increments from reversible depth-two rotations")
 
 
 def sweep_test():
@@ -885,7 +967,7 @@ def sweep_test():
             assert any(
                 2 * z in B and 2 * b in B for B in children(S, dep, 2 * x[i + 1])
             )
-    print("3A  4 singleton sweeps, insertion differences and global shift variation")
+    print("T9/10 4 singleton sweeps, insertion differences and global shift variation")
 
 
 def repeat_test():
@@ -945,7 +1027,7 @@ def repeat_test():
         if n == 30:
             assert (a, c, b, d) == (639, 108, 12392, 689)
             print(
-                "I   search visits %d/%d, explicit return-and-rebuild costs %d/%d"
+                "P2    search visits %d/%d, explicit return-and-rebuild costs %d/%d"
                 % (a, c, b, d)
             )
     # The logarithmic separation counts schedules, including initial shapes.
@@ -957,16 +1039,17 @@ def repeat_test():
         K = n // B
         assert (1 << B) * (1 << (k // 2)) <= K
         assert 2 + 4 * B + 1 < k // 4
-    print("    5 offline schedule-count margins")
+    print("T13   5 offline schedule-count margins")
 
 
 if __name__ == "__main__":
     pairing_test()
+    worked_junction()
     phase_test()
+    live_test()
+    drift_test()
     sorting_test()
     snapshots()
-    drift_test()
-    live_test()
     junction_test()
     sweep_test()
     periodic_test()

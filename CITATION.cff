@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Please cite the accompanying paper when using these results or the verification program."
 title: "Pairing Bounds and Charging Obstructions for Splay Trees"
 type: software
-version: "1.0.0"
+version: "1.1.0"
 date-released: 2026-12-22
 license: MIT
 authors:

@@ -1,48 +1,57 @@
 # Pairing Bounds and Charging Obstructions for Splay Trees
 
-Qian Peng and Peiwei Wu · December 22, 2026 · v1.0.0
+Qian Peng and Peiwei Wu · December 22, 2026 · v1.1.0
 
 [Read the manuscript](main.pdf) · [LaTeX source](main.tex) · [Verification program](verify.py)
 
-The paper asks which costs in the analysis of splay trees come from comparing adjacent labels, and which require the geometry of the offline tree. A single comparator path can appear in many different blocks even when the interiors of all simultaneous blocks are disjoint.
+Which costs of splaying can be controlled by comparing adjacent labels? Which also require the geometry of the offline tree? The paper separates the initial cost from the cost of later comparisons and shows how one comparator path can contribute to many different blocks over time.
 
 ## Results and scope
 
-Write `L = log log n` and `P = 2^sqrt(log L · log log L)`, with binary logarithms. Let `C` count requests plus comparator rotations.
+Write `L = log log n` and `P = 2^sqrt(log L · log log L)`, with binary logarithms stabilized at small arguments. The comparator cost `C` counts requests plus rotations. A normal trace serves requests at the root and obeys fixed bounds on the logarithmic height coefficient, proper-rib length and rotation depth.
 
-- **Theorem A** bounds adjacent pairings by a subpolynomial function of the label range per insertion or arbitrary label reset.
-- **Theorems B and B+** bound the weighted significant large drops `Q` on the backward closure by the splay cost, and the splay cost by `P^O(1) (n + C + Q)` on normal traces. This preserves every fixed power saving up to an arbitrarily small loss in the exponent. Transferring an arbitrarily slow little-o saving remains open.
-- **Theorem E** gives `P^O(1) (1 + log(1 + D)) (n + C)` for a normal comparator with depth drift at most `D`. At linear or greater length this implies an o(L) ratio, for example when `log(1 + D) ≤ L^(1 − δ)` for fixed positive δ. The paper makes no drift-preservation assumption about normalization.
-- **Theorems D, 1 and 2** control first losses, prove snapshot disjointness and handle a single source at arbitrary initial height under activation with no later paid entries.
-- **Theorems C1, C2, 3A, 3B and 4** distinguish a sorting lower bound in the raw subtractive game, positive increments of specific potentials, and repeated use of a path across live blocks. The periodic comparator meets the depth-three rotation limit. The reset need not preserve a constant proper-rib bound. Both BST costs are linear in the period length.
-- **Theorem 5 and Propositions 1–2** separate the two offline optima on the same word and analyze padding. The repeat example concerns the simulation in [Iacono, Section 7](https://arxiv.org/pdf/2612.26453v1). The existence of a different transformation is left open. Splaying satisfies the state-invariance hypothesis of the direct padding argument.
+- **Theorem 1** gives a subpolynomial bound in the ordered label range per insertion or arbitrary reset. The recursion projects passes into buckets, controls reentries and chooses a cutoff to pay for late losses.
+- **Theorems 2–3** give `Q ≤ Splay ≤ O(n) + P^O(1) (C + Q)`. The weighted sum `Q` uses one initial shrinking block per nonempty side, the prescribed cuts and the backward closure in Sections 3–4. It can depend on both initial trees. Fixed power savings in `L` transfer with an arbitrarily small loss in the exponent.
+- **Theorem 4** gives `Splay = O(n + C G_D log³(2G_D))`, where `G_D` is a sufficiently large fixed constant plus `ceil(log(1 + min(D,M)))`. Here `D` measures depth drift from fixed references and `M` is the maximum comparator depth including nulls. Bounded drift gives `O(n + C)` at every word length.
+- **Theorems 5–8** give a sorting obstruction for raw gaps, a first-loss bound using variation, disjoint interiors at a fixed time and a bound on one initial block under activation with no further paid entries.
+- **Theorems 9–12** test local charges and repeated snapshots. One refinement of a periodic execution gives marked interior size and variation of order `m log n` with both tree costs linear in `m`. Splitting sources into singletons on the same execution eliminates all marks. The comparator permits one rotation per request at depth at most three. Its return construction allows long proper ribs.
+- **Theorem 13** proves a sharp logarithmic gap between the two offline optima on the same word. Propositions 1–2 explain [Iacono’s padding argument](https://arxiv.org/pdf/2612.26453v1) and the effect of retaining hidden state across repeats. The example leaves open the existence of a different simulation.
 
-The paper uses the normal-form theorem of [Chmel et al.](https://arxiv.org/abs/2607.18498) to compare with the unrestricted offline optimum. It leaves dynamic optimality and unrestricted o(L) competitiveness open.
+Passing to the unrestricted optimum uses [Chmel et al., Theorem 2 and Appendix C](https://arxiv.org/pdf/2607.18498v1). No drift guarantee is assumed for this normalization. The paper leaves unrestricted `o(log log n)` competitiveness and dynamic optimality of ordinary splay open.
 
 ## Reproduction
 
 Run from this directory with Python 3.8 or later and Tectonic.
 
 ```sh
-python3 verify.py
+python3 -I -B -W error verify.py
 tectonic main.tex
 ```
 
-The program uses the Python standard library, fixed seeds and assertions. Run it with assertions enabled. It requires no network access or external data. Tectonic may download TeX resources on its first build. Both illustrations are drawn in TikZ.
+The program uses the standard library, fixed seeds and assertions. It requires no network access or external data. Tectonic may download TeX resources on its first build. Both illustrations are drawn in TikZ.
 
 | Check | Finite coverage |
 | --- | --- |
-| Pairing | 6 integer tail certificates and 96 traces with resets and splits |
-| Drops and live participants | 4,950 gap pairs at 37 rational phases and 36 backward projections |
+| Pairing | 6 integer tail certificates with rounded cutoffs and 96 traces with resets and splits |
+| Junction | Parent exchange, both child lists and signed shifts in the ten-key example |
+| Drops and marking | 4,950 gap pairs at 37 rational phases and 36 sorting projections with dead targets, marked paid starts, adjacency and unit-change counts |
 | Sorting and first losses | All 46,232 permutations of sizes 2 through 8, plus 21 variation tests |
 | Geometry | All 1,990 ordered pairs of BST shapes on 1 through 5 keys, including nulls and consecutive subblocks |
 | Activation and drift | 4,100 shallow-hit prefix bounds and 820 two-rotation histories |
 | Local and periodic constructions | 8 reversible offset tests, 4 singleton sweeps, all four-key transitions and complete one- and four-period runs at h = 5, 8, 16, 32 |
 | Padding and separation | Search visits, explicit pointer costs and 5 finite checks of the schedule-count estimate |
 
-At h = r = 32, one period takes 8,766 requests. The certified triples contribute 4,350 units of depth variation and 1,943 interior vertices with multiplicity. Four periods give 17,400 and 7,772. The verifier tracks the memberships needed for these certificates and replays the reset on both trees. It does not enumerate all possible refinements or all marks in the reset.
+At h = r = 32, one period takes 8,766 requests. The certified triples contribute 4,350 units of depth variation and 1,943 interior vertices with multiplicity. Four periods give 17,400 and 7,772. The program replays both trees and tracks the selected chains by owner and side. It omits some conversions and does not enumerate every mark or refinement. The reported splay cost uses the conventional `1 + 2d` count. In the pointer implementation in Section 1, each zig-zig adds two traversals.
 
-The repeat example gives 639 versus 108 search visits. For the specified return-and-rebuild implementation the full pointer costs are 12,392 versus 689. The asymptotic estimates, structural accounting and union bound over offline schedules are proved analytically. The program checks finite consequences.
+The repeat example gives 639 versus 108 search visits. For the specified return-and-rebuild implementation the full pointer costs are 12,392 versus 689. The general recurrence, continuous averaging, structural bounds and union bound over offline schedules are proved analytically.
+
+## Changes in v1.1.0
+
+- **Theorem 3** sharpens the splay-to-weighted-drop reduction to `Splay ≤ O(n) + P^O(1) (C + Q)`, separating the linear initialization cost while explicitly tracking shrinking initial lineages, dead-target terminations, marked paid starts, and potential initial-tree dependence of `Q`.
+- **Theorem 4** refines the bounded-drift estimate via a truncated unit-change count to `O(n + C G_D log³(2G_D))`, where `G_D = g_0 + ceil(log(1 + min(D, M)))`, yielding linear total cost `O(n + C)` under bounded depth drift.
+- **Sections 1, 3, and 4** fix the comparator constants, initial blocks, cuts, pass order, and thresholds defining `Q`, add a ten-key junction example following signed offsets through a rotation, clarify **Theorem 12** (including singleton-split mark erasure and long proper ribs in the return construction), and number **Theorems 1–13** sequentially.
+- **Section 1.3** expands the related-work comparison with Chmel et al., Sandlund's signed reductions and join-time accounting, and Rozhoň's indexed layer compression, with pinned arXiv citations.
+- **`verify.py`** adds the ten-key junction verification and checks marked paid starts, dead targets, and unit changes across 36 sorting projections.
 
 ## Citation and license
 

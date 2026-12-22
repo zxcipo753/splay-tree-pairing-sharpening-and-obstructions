@@ -23,19 +23,7 @@
 \newtheorem*{claim}{Claim}
 \newtheoremstyle{named}{8pt}{7pt}{\itshape}{}{\bfseries\color{ink}}{.}{.5em}{}
 \theoremstyle{named}
-\newtheorem*{theoremA}{Theorem A}
-\newtheorem*{theoremB}{Theorem B}
-\newtheorem*{theoremP}{Theorem B$^+$}
-\newtheorem*{theoremC}{Theorem C1}
-\newtheorem*{theoremCut}{Theorem C2}
-\newtheorem*{theoremD}{Theorem D}
-\newtheorem*{theoremE}{Theorem E}
-\newtheorem*{theoremOne}{Theorem 1}
-\newtheorem*{theoremTwo}{Theorem 2}
-\newtheorem*{theoremThree}{Theorem 3A}
-\newtheorem*{theoremPeriodic}{Theorem 3B}
-\newtheorem*{theoremFour}{Theorem 4}
-\newtheorem*{theoremI}{Theorem 5}
+\newtheorem{theorem}{Theorem}
 \DeclareMathOperator{\OPT}{OPT}
 \DeclareMathOperator{\SP}{Splay}
 \DeclareMathOperator{\TV}{TV}
@@ -62,25 +50,28 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-The analysis of splay trees by Chmel et al. bounds a sequence of adjacent
-pairings using labels in a range of size $G=O(\log\log n)$. We prove a
-bound of $2^{(\sqrt{2}+o(1))\sqrt{\log G\log\log G}}$ per insertion or
-arbitrary label reset. The proof recurses on the label range and pays for
-late passes out of the resulting bound. For splay trees this leaves a
-weighted count of subtractions on participants that later become shallow.
-The reduction preserves power savings in $\log\log n$. It gives a
-$(1+\log(1+D))(\log\log n)^{o(1)}$ bound against normal-form comparators
-of depth drift $D$, with the same factor on the additive $n$ term.
+Chmel et al.\ analyze splaying through adjacent pairings of elements
+with labels in $[G]$. We bound the number of pairs by
+$2^{(\sqrt{2}+o(1))\sqrt{\log G\log\log G}}$ per insertion or
+arbitrary label reset. A recursive projection controls the cost of
+reentering a smaller label range. For splay trees we reduce the cost
+to a weighted sum of gap decreases selected by backward tracing.
+The reduction preserves fixed power savings in $\log\log n$. Its
+additive startup term is linear, though the selected decreases can
+still depend on the initial trees.
 
-We prove a single-block estimate using variation in key order and a
-disjointness theorem for the interiors of simultaneous Steiner trees.
-Across time this disjointness fails quantitatively. A periodic comparator
-making at most one shallow rotation per request incurs linear cost while
-selected live blocks have total interior size and variation larger by a
-factor of order $\log n$. Finally, the optimal one-rotation tortoise and
-the unrestricted optimum can differ by a factor of order $\log n$ on the
-same sequence. We distinguish this separation from Iacono's padding
-reduction and identify a state-dependence issue in its general simulation.
+For a normal comparator of cost $C$ with depth drift $D$ and maximum
+depth $M$, a direct count gives splay cost
+$O(n+C G_D\log^3(2G_D))$, where
+$G_D=\Theta(1+\log(1+\min\{D,M\}))$. We also bound the activity of
+one initial block and prove that simultaneous blocks have disjoint
+Steiner interiors. For one choice of splits, a periodic sequence of
+shallow rotations reuses a path often enough to make the sum of
+marked interior sizes $\Theta(m\log n)$ over $m$ requests of linear
+total cost. Finally, on the same request word the optimal one-rotation
+tortoise can cost a factor $\Theta(\log n)$ more than the unrestricted
+optimum. We explain how this separation coexists with Iacono's padding
+reduction for splaying.
 \end{abstract}
 
 \section{Introduction}
@@ -105,15 +96,19 @@ summing the same estimate at successive block creation times.
 
 \subsection{Model and results}
 
-The universe is $[n]$. A pointer starts at the root for each request and
-must visit the requested key. Each edge traversal or rotation of the
-pointer's node over its parent costs one, in addition to one per request.
+On $[n]$ the pointer starts each request at the root and must visit
+the requested key. We charge one per request, one per edge traversal
+and one per rotation of the pointer's node over its parent.
 The root has depth zero. We write $\OPT(X)$ for the offline minimum,
-allowing free choice of the initial tree. We use bottom-up splaying from
-an arbitrary $S_0$. Its conventional cost $\SP(X)$ is the sum of $1+2d$
-for requests at depth $d$, counting the search and the rotations.
-All asymptotic comparisons are unchanged by constant-factor differences
-in the cost of a double rotation. Write $m=|X|$.
+allowing free choice of the initial tree. Write $m=|X|$. For bottom-up
+splaying from an arbitrary $S_0$, $\SP(X)$ sums the conventional
+$1+2d$ per request at depth $d$ (access fee, $d$ search edges and $d$
+rotations). In the literal pointer model the pointer stays at the
+promoted node. For a zig-zig at $x$ we step up to its parent, rotate
+that parent, step back to $x$ and rotate $x$. A zig or zig-zag needs
+no such detour. Thus this implementation costs $1+2d+2j$ with $j$
+zig-zigs, at most $1+3d$. We use the conventional count for $\SP$
+and literal pointer costs for the offline optima.
 
 Logs are binary. In asymptotic scale functions we floor iterated logs at
 two, and put
@@ -121,51 +116,75 @@ two, and put
  L=\log^{(2)}n,\qquad
  P(n)=2^{\sqrt{\log^{(3)}n\,\log^{(4)}n}}=L^{o(1)}.
 \]
-An expression $P^{O(1)}$ denotes a fixed power with constants independent
-of $n,m$ and the drift parameter. Let $\T$ be a comparator with a root
-access at each request, constant-depth rotations and bounded proper ribs
-(Section~\ref{sec:trace}). Write $C=m+\#\text{rotations}$ and
-$\N=n+C$. Such a trace costs $\Theta(C)$ in the pointer model. When
-its height is $O(\log n)$ we call it normal. The normal-form theorem
-of Chmel et al.~\cite[Theorem~2]{Chmel} supplies a normal trace with
-$C=O(\OPT(X))$. We invoke this result only to pass to unrestricted
-offline cost. We make no assumption that normalization preserves drift.
+
+\named{Comparator class}
+Fix absolute constants $h_0,b_0,a_0$ once, before varying $n$ or taking
+any supremum. A normal trace $\T$ interleaves rotations and requests,
+each request occurring at the root. In every tree, including the
+initial tree, the maximum depth including nulls is at most
+$M_n=\max\{2,\ceil{h_0\log(2n)}\}$ and each proper rib has at most
+$b_0$ edges (Section~\ref{sec:trace}). Every rotation promotes a key
+of depth at most $a_0$. Write $M$ for the actual maximum depth,
+$C=m+\#\text{rotations}$ and $\N=n+C$. The trace costs $\Theta(C)$
+in the pointer model. Hidden constants, including exponents in
+$P^{O(1)}$, may depend on the fixed class, independently of
+$n,m,S_0$ and drift.
+
+For comparison with unrestricted $\OPT$ choose the three constants
+large enough to contain the traces of Chmel et al.\
+(CHH$^+$)~\cite[Theorem~2 and Appendix~C]{Chmel}, with an extra edge
+allowed for nulls. For $n\ge2$ and a nonempty word their construction
+gives $C=O(\OPT(X))$. We may start at the first request tree, discarding
+any earlier rotations. On one key we use the constant tree with no
+rotations, and the empty word costs zero. This normal-form theorem
+is the external input to the unrestricted implication. We make no
+assumption that normalization preserves drift.
 
 \named{Pairing and subtraction}
-In the pairing interface of \cite[Lemma~26]{Chmel} the bound for $I$
-insertions and $V$ unit label changes is $O(GI+V\log G)$.
-Lemma~29 of that paper accounts for the unit increases needed in its
-application. Theorem~A replaces the linear insertion coefficient with
-$G^{o(1)}$ and allows an arbitrary reset at the same price. The earlier
-$O(\log G)$ coefficient can be preferable for unit changes.
-Theorems~B and~B$^+$ give, for a precisely specified statistic $Q$,
+For labels in $[G]$, CHH$^+$~\cite[Lemmas~26 and~29]{Chmel}
+bound the number of pairs by $O(GI+V\log G)$ for $I$ insertions
+and $V$ unit label changes, and account for the unit increases in
+the splay application. Theorem~\ref{thm:range} gives a $G^{o(1)}$
+coefficient for each insertion and for a reset of any magnitude.
+The unit-change estimate can still be preferable for small moves.
+
+For the block construction of Section~\ref{sec:trace},
+Theorem~\ref{thm:sub} uses all capped logarithmic drops.
+For the large subtractions retained by the backward closure,
+Theorem~\ref{thm:big} gives
 \begin{equation}\label{eq:overview}
- Q\le \SP(X)\le P(n)^{O(1)}(\N+Q),\qquad
+ Q\le \SP(X)\le O(n)+P(n)^{O(1)}(C+Q),\qquad
  Q=\bigD(\E'_{\live}).
 \end{equation}
-In particular the existence of a fixed power saving over $L$ is
-equivalent on the two sides. A little-$o$ estimate with an arbitrarily
-slow saving need not survive multiplication by $P^{O(1)}$.
+The statistic $Q$ can itself depend on the initial trees. After
+division by $\N$, a fixed power saving over $L$ transfers in either
+direction, with an arbitrarily small loss in the exponent. An
+arbitrarily slow little-$o$ saving need not survive the factor
+$P^{O(1)}$.
 
-\named{Drift and initialization}
-If each depth stays within $D$ of a fixed reference, Theorem~E gives
+\named{Drift}
+If depths stay within $D$ of fixed references,
+Theorem~\ref{thm:drift} gives, for every initial splay tree,
 \[
- \SP(X)\le P(n)^{O(1)}(1+\log(1+D))\,\N.
+ \SP(X)=O\bigl(n+C G_D\log^3(2G_D)\bigr),\qquad
+ G_D=g_0+\ceil{\log(1+\min\{D,M\})},
 \]
-This holds for every $m$, with no balance requirement on $S_0$.
-For $m=\Omega(n)$ it gives ratio $o(L)$ whenever
-$\log(1+D)\le L^{1-\delta}$ for fixed $\delta>0$, and more generally
-when the displayed coefficient is $o(L)$. The sole condition
-$\log(1+D)=o(L)$ would require additional control of the loss in
-\eqref{eq:overview}.
+where $g_0$ is an absolute constant for the class. Bounded drift
+gives $O(n+C)$. For $m=\Omega(n)$ the ratio to this comparator is
+$o(L)$ whenever $G_D\log^3(2G_D)=o(L)$, in particular if
+$\log(1+D)\le L^{1-\delta}$ for fixed $\delta>0$. At full drift the
+request coefficient can be of order $L\log^3 L$, one factor $\log L$
+above the coefficient in \cite[Theorem~1]{Chmel}. The proof uses a
+truncated unit-change count and does not require the reset recursion.
 
 \named{Geometry}
 A block consists of consecutive children on one side of a contracted
 search path. Its terminals are closed under lowest common ancestors in
 the comparator. Removing the two paths to the extreme terminals gives
-interiors that are vertex-disjoint at every fixed time (Theorem~1).
-For one initial block $B_0$ evolving without new paid entries, even with
-an unbalanced initial comparator, Theorem~2 gives
+interiors that are vertex-disjoint at every fixed time
+(Theorem~\ref{thm:snapshot}). For one initial block $B_0$ evolving
+without new paid entries, even with an unbalanced initial comparator,
+Theorem~\ref{thm:single} gives
 \[
  A(B_0)\le P(n)^{O(1)}
  \left(|B_0|+\frac{C}{L}\right).
@@ -199,13 +218,20 @@ vertices with multiplicity across time. None bounds the competitive ratio from b
 \end{figure}
 
 \named{Obstructions and a speed limit}
-Theorem~C1, Theorems~C2, 3A and~4, and Theorem~3B address the three
-tests in Figure~\ref{fig:tests}. A $1$-tortoise, in the terminology of
-Iacono~\cite{Iacono}, performs at most one rotation per access with the
-lower endpoint at depth at most three. The periodic example has this
-literal property. Theorem~5 gives a different family separating its
-optimum $\OPT_1$ from $\OPT$. Section~\ref{sec:padding} explains why the
-separation is compatible with the reduction for splay trees.
+Theorem~\ref{thm:sort} addresses comparison histories,
+Theorems~\ref{thm:sweep}--\ref{thm:diff} test local charges, and
+Theorem~\ref{thm:period} concerns repeated snapshots
+(Figure~\ref{fig:tests}). A $1$-tortoise, in Iacono's
+terminology~\cite{Iacono}, performs at most one rotation per access
+with lower endpoint at depth at most three. Our periodic example
+meets this speed constraint. Its marked lower bound uses a particular
+refinement, and its reset need not respect a uniform proper-rib bound.
+Iacono~\cite[p.~4]{Iacono} already observes that a tortoise can
+perform poorly without padding. Theorem~\ref{thm:sep} determines
+the sharp worst-case ratio $\Theta(\log n)$ between the two offline
+optima on the same word. Section~\ref{sec:padding} distinguishes this
+claim from the padding theorem and examines the role of hidden state
+in Iacono's proposed simulation.
 
 \subsection{Technical overview}
 
@@ -230,45 +256,69 @@ winning and losing child are $a<b$, the new gap is $b-a$.
 A common random shift of the logarithmic grid detects this change with
 probability $\min\{1,\log(b/(b-a))\}$. This avoids charging a full unit
 for each small change. To remove participants with no future use, mark
-a win if its target block later supports a significant comparison.
-Propagate the mark backwards along the same element's losses.
-A marked element eventually owns a block which is used, so it has to
-become shallow. This gives the drift bound directly on the projected
-trace, even if many unmarked initial gaps are large.
+a winner if the block receiving its loser later supports an early
+internal comparison. Propagate this mark backwards along the same
+element's losses. Eventually the marked element wins into a block
+of its own that is used, forcing it to become shallow. This pays for
+marked starts in the initial tree. A loss into a block with no such
+use ends a chain and needs to be counted only once.
 
 \named{Why the geometry has a time index}
-For example, a list with depths alternating between two distant ranges
-uses a long connecting tree in a single snapshot. At each pass index the
-sum of the first differences paid by losers is at most the original
-variation. Combining this with the geometric tail controls logarithmic
-potential after the first loss. For arbitrary height we also cut off
-very large gaps before applying Theorem~A. Across different snapshots,
-a single deep key can instead move together with one shallow neighbor.
-We construct a sequence of four-member blocks. A final group of accesses
-makes both moving members relevant all the way back to the first block.
-This last step matters because a large variation involving a permanently
-unused key says little about the projected trace.
+At a fixed pass index, the gaps left by first losses sum to at most
+the original variation. Together with geometric decay this controls
+later logarithmic drops from one source. Across snapshots, a deep key
+can move with one shallow neighbor through many four-member blocks.
+Our final accesses force the backward closure to keep both symbols
+in these blocks.
 
-\named{Context}
-The interface in \ch{} abstracts techniques for multipass and pure
-pairing heaps~\cite{Sinnamon,Pure}. Xu and Tarjan~\cite{Xu} use groups to
-separate local multipass behavior from assembly in standard pairing
-heaps. Our recursion concerns the ordered block interface, where splits
-and relabeling are available. Lewenstein's analysis of Greedy
-BST~\cite{Greedy} also uses a normalized comparator and membership
-histories. Its bounded winner reuse relies on a different flushing rule.
-The shallow rearrangements used below go back to restricted rotation
-distance~\cite{Cleary} and the four-key simulation of Levy and
-Tarjan~\cite{Levy}. We give the needed constructions explicitly.
+\subsection{Earlier pairing arguments and the scope of the comparison}
+
+The three-term identity in Lemma~\ref{lem:trunc} is the
+winner, loser and creator decomposition of
+CHH$^+$~\cite[proof of Lemma~26]{Chmel} applied to bucket indices.
+Their Lemma~27 gives the geometric tail. Sandlund
+\cite[Sections~2--3]{Signed} counts wins of memberships whose own
+labels have changed and retains a signed residual. His subsequent
+transfer-deficit argument~\cite[Section~1]{Deficit} counts both
+these wins and comparisons straddling a creator change. A cut
+between join times survives in at most one fragment at a given pass
+index. The resulting bound still contains the positive part of a net
+transfer deficit. A further note~\cite{Repay} credits one generation
+of repayments and leaves a residual to bound on splay traces.
+
+Rozho\v n's Lean proof atlas~\cite{Atlas} indexes layer compression,
+recursive coefficient bounds and a refined Splay result. The indexed
+repository overview reports a factor $L_2 L_3 E(24L_2)$ multiplying
+$n+\OPT$ in its root-access rotation model. Here $L_i$ are rounded
+iterated logarithms and the overhead $E$ depends on the number of
+logarithmic compressions to reach two. The atlas records declarations
+and dependencies. We could not verify the interface hypotheses or
+proof in the linked source. We therefore leave the precise overlap
+with that recursion open and claim no priority for layer compression.
+
+The specific argument here projects a pass to copies confined to one
+bucket, bounds reentries after a loss, and optimizes the recursion
+depth together with the cutoff for paying late losses. This gives
+Theorem~\ref{thm:range} for arbitrary resets charged once each.
+In the splay application a common logarithmic shift turns this reset
+cost into the weighted statistic in \eqref{eq:overview}.
+
+The ordered interface grew out of analyses of multipass and pure
+pairing heaps~\cite{Sinnamon,Pure}. Xu and Tarjan~\cite[Theorem~5.16]{Xu}
+analyze standard pairing heaps by separating local multipass links
+from assembly. Lewenstein's Greedy BST analysis~\cite[Lemma~5.5]{Greedy}
+limits a member to four wins by a different flushing rule. The shallow
+rearrangements below use restricted rotation distance~\cite{Cleary}
+and the four-key simulation of Levy and Tarjan~\cite{Levy}.
 
 \section{A pairing bound with arbitrary resets}\label{sec:pair}
 
-A finite set of elements has labels $f(v)\in[G]$, arbitrary initially.
-Initially all elements are free. A block is an ordered list with an
+Here $G$ counts \emph{ordered labels}. The elements of a finite set
+start free with arbitrary labels $f(v)\in[G]$. A block is a list with an
 immutable creator $u$, a pass count starting at zero, and a status,
 growing or shrinking. The lists are disjoint. A creator can have at most
-$c$ growing blocks at once. The constants $c,e$ and $0<\gamma\le1/2$
-are fixed. The following rules specify the game.
+$c$ growing blocks at once. Fix integers $c\ge1$, $e\ge0$ and a
+constant $0<\gamma\le1/2$.
 \begin{itemize}
 \item Create an empty growing block, or convert a growing block to
 shrinking. Insert a free $w$ at the front of a growing block of $u$
@@ -287,13 +337,13 @@ $p\le C_{\rm exempt}$ for free passes means $e=C_{\rm exempt}+1$.
 Let $I,R,A$ count insertions, resets and matched pairs, respectively.
 Moving a loser is an entry, but is not counted in $I$.
 
-\begin{theoremA}[range reduction]
+\begin{theorem}[range reduction]\label{thm:range}
 For fixed $c,e,\gamma$ every finite play satisfies
 \[
  A\le \Lambda(G)(I+R),\qquad
  \Lambda(G)=2^{(\sqrt{2}+o(1))\sqrt{\log G\log\log G}} .
 \]
-\end{theoremA}
+\end{theorem}
 
 \subsection{Truncation without a density condition}
 A root block means the block at creation, including its lineage under
@@ -316,8 +366,10 @@ Use the label at entry before any subsequent resets. Classify pairs
 in the following order.
 
 \named{Disrupted pairs}
-A bucket change of $v$ or $w$ since entry, or of $u$ between the two
-entries, disrupts the pair. A change of the winner is used at most
+We use the join-time cut of \cite[Section~1]{Deficit} and also count
+changes of the loser. A bucket change of $v$ or $w$ since entry, or of
+$u$ between the two entries, disrupts the pair. A change of the
+winner is used at most
 $\tau$ times, once per pass index of its current membership. A change
 of the loser is used at most once. For a creator change, fix a growing
 block present at the change and a pass index. The older and newer
@@ -330,7 +382,8 @@ $A_0\le(1+a)R_o$.
 \named{Winners entering above the creator}
 Among the remaining pairs let $A_1$ count those with
 $\psi_{s_v}(v)>\psi_{s_v}(u)$. The difference is nonnegative for
-\emph{every} pair. Sum the identity
+\emph{every} pair. Sum the identity of \cite[Lemma~26]{Chmel} at
+bucket scale,
 \begin{align*}
  \psi_{s_v}(v)-\psi_{s_v}(u)
  ={}&[\psi_{s_v}(v)-\psi_t(v)]+[\psi_t(v)-\psi_{s_w}(u)]\\
@@ -358,13 +411,16 @@ of an original pass. Its count never exceeds the original count.
 Each creator copy respects the growing cap. Internal resets cost at
 most $R_i$ in total.
 
-Let $J$ be the total number of projected insertions. Each is an original
-insertion, a disrupted loss, or a loss counted by $A_1$ landing in the
-loser's own bucket. After a landing of the last kind, the recorded
-creator bucket equals the loser's bucket. Until another disruption,
-reinsertion or change of the loser's bucket, the next winner cannot
-both enter above that recorded bucket and beat the loser. A same-bucket
-loss preserves this property. Thus
+Let $J$ be the number of insertions into all projections. An $A_2$
+loss feeds its target within the projection, and an $A_3$ loss does
+not enter one. Thus a paid projected entry is an original insertion,
+a disrupted loss, or an $A_1$ loss landing in the loser's own bucket.
+After such a landing the recorded creator bucket equals the loser's
+bucket. Until a disruption, reinsertion or bucket change of that
+element, a clean winner entering above the recorded bucket would
+be too large to beat it. An $A_2$ loss preserves the equality. Each
+interval between these events therefore admits at most one such
+landing. Counting the initiating events as well gives
 \[
  J\le 2I+2R_o+2A_0\le2I+qR_o,\qquad
  A_2\le F(K)J+H(K)R_i.
@@ -391,7 +447,7 @@ again. Lemma~\ref{lem:trunc} yields
 \[
  A\le F(G)I+H(G)R+(1+F(G))U.
 \]
-With $l=\log G$, choose
+With $l=\max\{2,\log G\}$, choose
 \[
  d=\ceil{\sqrt{2l/\log l}},\quad b=\ceil{2^{l/d}},\quad
  \tau=e+\ceil{3\sqrt{l\log l}/\log(1/\rho)} .
@@ -407,9 +463,21 @@ Consequently
 \]
 Thus $(1+F)\rho^{\tau-e}\le1/4$ for large $G$. For bounded $G$ increase
 $\tau$ as needed, since $F$ is then polynomial in $\tau$. Absorption
-proves Theorem~A. We will also use the truncated bound with
+proves Theorem~\ref{thm:range}. We will also use the truncated bound with
 $G=O(L)$ and $\tau=\Theta(\log L)$. With the same choice of $d,b$
 at a common upper range $\Theta(L)$ it gives $1+F+H=P^{O(1)}$.
+
+\named{Unit changes below a cutoff}
+A second consequence of the three-term identity will be useful for
+drift. On any truncated play with $V$ single-unit changes,
+\begin{equation}\label{eq:units}
+ A\le GI+(1+c)\tau V .
+\end{equation}
+Use $f$ itself in place of $\psi$ in the identity. Each left side
+is at least one. The middle terms sum to at most $GI$, and a unit
+change has at most $\tau$ incidences as a winner change and $c\tau$
+as a creator change. This is the early-pass part of the argument
+in \cite[Lemma~26]{Chmel}. It needs no density assumption.
 
 \section{From splaying to subtraction}\label{sec:trace}
 
@@ -429,52 +497,72 @@ symbol. The children on each side of a path are listed from top to
 bottom, side edges before middle edges at the same vertex. This order
 is increasing on the left and decreasing on the right.
 
-Partition each side into consecutive blocks. Its growing block is
-outermost, initially empty if desired. Every other block is shrinking.
-Growing entries lie above all shrinking entries on the path.
+Partition each side into consecutive blocks. On each side only the
+outermost block can grow, above the shrinking blocks on that side.
 A block is broken if a child on the opposite side intervenes between
 two members. A transfer changes the current owner of a shrinking
-block, preserving its creator and pass count. Conversion makes a
-fresh empty growing block available. We may initialize with shrinking
-blocks, using temporary growing blocks for their construction.
+block, preserving creator, membership and pass count. Conversion
+makes a fresh empty growing block available.
+
+\named{Block convention for $Q$}
+At time zero make the entire nonempty list on each side of each
+owner one shrinking block, with an empty growing block above it.
+Build it by front insertions in reverse order and immediate conversion.
+Call its descendants under splitting and transfer an \emph{initial
+lineage}. A member leaves that lineage at deletion, replacement or
+loss. Its new entry, if any, starts a different membership.
+
+Thereafter use exactly the operations in the proof of
+Lemma~\ref{lem:struct}. Never coalesce blocks, cut only where
+specified, omit empty pieces and empty passes, and retain the two
+side lists separately. A new singleton uses a temporary growing
+block converted immediately, so $c=3$ suffices. For simultaneous
+choices process junctions bottom up, breaking ties by increasing
+key. Visit owners in symmetric order, left list before right list.
+The additional refinements in Section~\ref{sec:period} are local to
+those examples.
 
 \subsection{The structural accounting}
 
-A proper rib is a maximal run of left edges or of right edges outside
-the corresponding outer spine. Bounded proper ribs imply that each
-key and the two adjacent nulls differ in depth by $O(1)$, since the
-path to either null turns once and follows a proper rib. We use $C_*$ for
-a fixed bound on all the shallow ranks appearing below.
+A proper rib is a maximal run of consecutive left edges or consecutive
+right edges outside the corresponding outer spine. Each key and its
+two adjacent nulls differ in depth by at most $1+b_0$. After taking
+one edge from the key, a path to the adjacent null follows a proper
+rib. We use $C_*$ for a common absolute upper bound on the shallow
+ranks used below.
 
 \begin{lemma}[structural accounting]\label{lem:struct}
 For a normal comparator, write $A$ for the number of internal pairings
 and $J$ for the number of boundary pairings. With a threshold $K\ge12$,
 let $u$ count boundary losses from unbroken blocks of size at least $K$
-at the start of the pairing stage. There is an ordered block trace with
-constant $c,e,\gamma$ such that
+at the start of the pairing stage. The specified construction gives
+an ordered block trace with $c=3$, $e=2$, $\gamma=1/12$ and
 \begin{align}
- J-u&=O(\N\log(2K)), & u&\le16A/K,\label{eq:boundary}\\
- I&=O(\N\log(2K)+u), & \SP(X)&=O(\N+A+J).\label{eq:struct}
+ J-u&=O(n+C\log(2K)), & u&\le16A/K,\label{eq:boundary}\\
+ I&=O(n+C\log(2K)+u), & \SP(X)&=O(\N+A+J).\label{eq:struct}
 \end{align}
-Here $I$ includes initial entries, boundary losses and singleton
-replacements. Whenever a growing block later supplies an internal
-pairing, its creator attains rank at most $C_*$ between its creation
-and that pairing, at or after its last entry.
+Here $I$ counts initial entries, boundary losses and singleton
+replacements. After initialization only $O(C)$ cuts, conversions
+and replacements occur. A growing block receiving a loser and
+later supplying an internal pairing has its creator at rank at most
+$C_*$ sometime from its last entry through that pairing.
 \end{lemma}
 
 \begin{proof}
-We detail the accounting to specify what is retained by the projections.
 A change of heavy direction at a branching vertex is a junction.
-Convert both affected owners' growing blocks, remove the new minimum
-and the other light child from the old list, and isolate the old
-minimum in its parent's list, if present. Replace it there by the new
-minimum. Put the displaced minimum and the other light child in
-shrinking singletons of the new owner. Cut the two side lists at the
-junction and transfer the parts above it. These are exactly the
-changes induced by cutting the two paths and joining their opposite
-pieces. Processing affected directions from the bottom up uses a
-constant number of cuts and singleton replacements per junction.
-If a path receiving a prefix has a growing block, convert it first.
+We use the operations of \cite[Section~5.2.4]{Chmel}. Suppose the
+old path ends at $p$, the new path at $v$, and the third child
+path at $w$. Convert the growing blocks of $p$ and remove $v,w$
+from its lists. If $p$ has a heap parent, convert the block
+containing $p$ if necessary, split on both sides of $p$ and
+replace its singleton by $v$. At the heap root omit this step.
+Convert the growing blocks of $v$. Insert $p,w$ under $v$ in
+their geometric order, converting each to a shrinking singleton.
+On each side of $p$ cut between the attachments above and below
+the junction and transfer the upper pieces to $v$. This splices
+the two paths with a constant number of cuts and replacements.
+In general, before transferring a prefix to a path convert its
+growing blocks.
 
 A comparator rotation changes depths uniformly on at most five
 consecutive segments, with changes $0,1,-1$. Each border has a
@@ -482,14 +570,19 @@ shallow endpoint, either a pivot or an ancestor bounding the rotated
 subtree. A changed direction straddles a border. The old and new
 minimum are heap ancestors of a shallow endpoint before and after
 the change. There are constantly many choices since ranks increase
-on heap edges. Each pair specifies the branching vertex at which
-its two paths diverge. Split blocks crossing segment borders and
-convert growing blocks separated from their owner by a border,
-before updating depths. There are only constantly many such cuts
-or conversions, since the owner is a heap ancestor of a border
-endpoint and only one child interval per owner can contain that
-endpoint. These arguments also bound the ranks of the owners at
-the cuts.
+strictly on heap edges. Each ordered pair determines the branching
+vertex where the paths to its two symbols diverge in the ternary tree.
+Perform the junctions with the old numerical ranks still in force.
+On the new paths split each block between
+successive children in different depth-change segments. Convert
+before splitting, and also convert any growing block whose members
+are separated from their owner by a segment border. Then update
+depths. Each affected owner is a heap ancestor of a shallow border
+endpoint in the new heap. At most one child interval of that owner
+contains this endpoint, and only the adjacent cut positions can
+separate segments there. Thus there are constantly many cuts or
+conversions. Shallow ranks on either side of the update differ by
+at most one.
 
 For a splay of $x$, let $x^-,x^+$ be the minima in its two side
 subtrees before splaying. They are shallow by the adjacent-null
@@ -506,24 +599,33 @@ the old vertex $z$ after the double rotation.
 Their minimum wins twice, taking the nearer loser first if it
 is an endpoint. For a middle winner take the first listed loser
 first. The fourth child is skipped. Thus both comparisons are
-adjacent at the time performed. Different triples are disjoint,
-so first comparisons and then second comparisons form two matchings.
-A comparison within a shrinking block is internal. Otherwise delete
-and reinsert the loser into the winner's growing block on its side.
-The remaining children on each side transfer to $x^-$ or $x^+$.
-A zig and a zig-zag add no comparisons, as direct rotation leaves
-the hit children on the two surviving side paths.
+adjacent at the time performed. The triples are disjoint. Perform
+all first comparisons before the second ones. Within each round
+process source blocks in list order, doing the internal matching
+of each block in one pass and then the boundary deletions from
+that block in list order. A comparison is internal exactly when
+both endpoints belong to the same shrinking block. Otherwise delete
+the loser and insert it into the winner's growing block on its side.
+Both kinds of pairing attach the loser at the top of the winning
+path, above all its old children.
+Transfer the remaining left and right blocks of $x$ to $x^-$ and
+$x^+$ respectively, except for the isolated side minima themselves.
+A zig and a zig-zag add no comparisons, since the hit children remain
+on the two surviving side paths.
 
 Restoring the priorities changes directions only on the two newly
 extended paths. Each replaced minimum along one such path is a
 distinct successively shallower minimum when tracing the extension
 upward, starting at rank at most $C_*$. More precisely, each change
 of outgoing direction away from the extended path introduces a
-strictly smaller record. This gives $O(1)$ junctions. A creator
-that gives up a growing block by these rules is shallow at conversion,
-or the block remains on its path until the creator is splayed or
-participates in a transfer. This proves the last assertion, including
-conversions caused by borders. The two temporary priorities never compete, since they lie on opposite sides of $x$.
+strictly smaller record. This gives $O(1)$ junctions. The temporary
+priorities lie on opposite sides of $x$ and never compete. A growing
+block receiving a loser must be converted before it can supply a
+pairing. At a splay the converting owners are $x$, the side minima
+or the shallow records just described and their heap parents. At
+a comparator rotation they are the shallow junction or border
+owners. A growing block remains with its creator until conversion,
+so its creator is shallow at that event, after the last entry.
 
 For clarity, count a bend when a heavy path makes a left-right or
 right-left turn. Each zig-zag consumes a distinct old bend. The two
@@ -535,17 +637,30 @@ zig-zig. This proves the cost estimate.
 
 After its first splay a block lies on a straight prefix and remains
 unbroken, since subsequent additions are above it and cuts preserve
-this property. For an unbroken block of size $s$ all but at most
-three members at each end are covered by complete groups of four.
-Thus at least $(s-6)/4$ matches occur in each of the two passes
-if $s\ge 12$. Smaller blocks with a nonempty pass have density at
-least $1/12$. Omit empty passes. Two exemptions and $\gamma=1/12$
-suffice. At most two groups straddle the ends, giving at most four
-boundary losses per block per splay. This proves the estimate for $u$.
-After the first splay, a size between $12$ and $K$ decreases by a
-constant fraction per use, and a smaller block has fewer than $12$
-losses left. Since there are $O(\N)$ initial blocks, cuts, conversions
-and replacements, the remaining estimates follow.
+this property. For an unbroken block of size $s$, a zig or zig-zag
+can touch only an end pair of its members. Incomplete groups of
+four leave at most three uncovered members at each end. Thus at
+least $(s-6)/4$ internal matches occur in each of the two passes
+when $s\ge12$. Smaller blocks with a nonempty pass have density
+at least $1/12$. The first splay needs at most two exemptions.
+At most two groups straddle the ends, even for a broken block,
+giving at most four boundary losses per block per splay. For
+$s\ge K$ unbroken members there are at least $s/4$ internal
+matches in total, which proves $u\le16A/K$.
+
+For the remaining losses distinguish the initial lineages.
+They start shrinking, so no new member can join one. Regardless
+of subsequent splits, each original member pays for at most one
+boundary exit, giving at most $2n$ such charges. Outside these
+lineages, each conversion or cut starts at most two shrinking
+fragments. There are $O(C)$ of them, counting a fragment up to
+its next split and following it through transfers. A fragment
+can be broken on at most its first use. Once unbroken and below
+$K$, it loses a constant fraction per use while its size is at
+least $12$, then has fewer than $12$ losses left. Thus it pays
+for $O(\log(2K))$ boundary losses outside $u$. This proves
+\eqref{eq:boundary}, and counting the initial entries and $O(C)$
+singleton replacements as well gives \eqref{eq:struct}.
 \end{proof}
 
 \subsection{Signed offsets and the drop statistic}
@@ -554,13 +669,14 @@ For a member $w$ of a block $B$ currently owned by $u$, set
 \[
  g(w)=r(w)-r(u)-\sigma(B).
 \]
-Give initial ordinary blocks and growing blocks offset zero. At
+Give initial blocks and ordinary growing blocks offset zero. At
 conversion and on splitting keep the offset. On transfer add the
 old owner's rank minus the new owner's rank. For a rotation add
 the common child depth change minus the owner depth change, after
-the cuts above. A replacement singleton can be assigned $g=1$
-by setting its offset to its raw gap minus one. This also covers a
-temporarily reversed comparison at a junction. A temporary priority
+the cuts above. For each singleton newly inserted at a junction
+(including a parent exchange), set $g=1$ by taking the offset to be
+its raw gap minus one. Merely isolating a member by splitting preserves
+its old gap. A temporary priority
 in the structural proof is never used as a numerical rank.
 Offsets may have either sign. Between entries the positive integer
 $g$ is constant. A boundary loss starts a new gap at the current
@@ -569,18 +685,65 @@ rank difference. An internal loss satisfies
  g_{\rm new}(w)=r(w)-r(v)=g(w)-g(v)>0
 \end{equation}
 because the winner $v$ and loser $w$ share the same offset.
-All ordinary gaps at entry are bounded by the maximum comparator
-depth $M$ including nulls. Write
+This is the subtraction in \cite[Lemma~10]{Chmel}. Here the signed
+offset also keeps gaps fixed through conversions and splits.
+The maximum comparator depth $M$ bounds each paid starting gap,
+including the unit assignments. Write
 \[
  \delta(v,w)=\min\left\{1,\log\frac{g(w)}{g(w)-g(v)}\right\},
  \qquad \calD=\sum_{\text{internal }(v,w)}\delta(v,w).
 \]
 
+\par\medskip\noindent\begin{minipage}{\linewidth}
+\named{One junction, in order}
+Write $k(A,B)$ for a node with subtrees $A,B$, a lone key for a
+leaf and $\empt$ for an empty link. On ten keys take the initial
+splay tree and comparator to be
+\[
+\begin{aligned}
+ S&=10\bigl(2(1,8(5(4(3,\empt),6(\empt,7)),9)),\empt\bigr),\\
+ T&=1\bigl(\empt,4(3(2,\empt),6(5,8(7,9(\empt,10))))\bigr).
+\end{aligned}
+\]
+Promote $6$ over $4$ in $T$, keeping $S$ fixed. The branching
+vertex for key $5$ in $S$ changes its heavy edge from left to
+right. Its old and new owners are $4$ and $6$. The third child
+is the middle leaf $5$.
+\begin{enumerate}
+\item Keep the old ranks for the splice. The right list of $4$,
+in top-down order, is $(9,8,6,5,\nil_4)$. It is already shrinking.
+Remove $6$ and $5$.
+\item In the right list $(\nil_{10},10,4,2,\nil_1)$ of heap parent
+$1$, split just before and after $4$ and exchange that singleton
+for $6$. The preexisting blocks of $6$ are already shrinking.
+\item Insert $5$, then $4$, on the left of $6$, converting after
+each insertion. Its left list now reads $(4,5,\nil_5)$ in three
+blocks. With the old ranks the new singleton $4$ has raw gap
+$1-2=-1$, so its offset is $-2$.
+\item Split $(9,8)\mid(\nil_4)$ at the junction. Leave $\nil_4$
+with $4$ and transfer $(9,8)$ above $7$ on the right of $6$.
+This changes the prefix offset from zero to $r(4)-r(6)=-1$.
+\item Apply the segment shifts. Both prefix members and their
+new owner move up one, so the offset stays $-1$. In particular
+$g(8)=3-1=2$ before and $g(8)=2-1-(-1)=2$ after. Key $4$ moves
+down one while $6$ moves up one, so the singleton offset rises
+from $-2$ to zero and its gap stays one. The offsets of $5$ under
+$6$ and $6$ under $1$ change from zero to one and from one to zero,
+respectively.
+\end{enumerate}
+\end{minipage}\par\medskip
+
+\named{Raw gaps and contracted labels}
+In a subtractive play a paid entry may supply any positive integer
+gap at most $M$. Internal pairs use \eqref{eq:sub}. To feed these
+gaps to the ordered game we use a label range of size
+$\Gamma(M)=4+\ceil{\log M}$. Thus $M$ is a gap bound, and the
+parameter $G$ of Theorem~\ref{thm:range} will be $\Gamma(M)$.
+
 \begin{lemma}[phase averaging]\label{lem:phase}
-In the subtractive game with arbitrary paid starting gaps in $[M]$,
-activity is at most $O(\Lambda(G))(I+\calD)$ for
-$G=4+\ceil{\log M}$. Under just the pass cutoff it is at most
-$O(1+F(G)+H(G))(I+\calD)$.
+Put $\Gamma=\Gamma(M)$. Activity in a subtractive play is at most
+$O(\Lambda(\Gamma))(I+\calD)$. Under just the pass cutoff it is
+at most $(1+F(\Gamma)+3H(\Gamma))(I+\calD)$.
 \end{lemma}
 \begin{proof}
 Freeze the trace and choose one $\alpha$ uniformly in $[0,1)$.
@@ -592,145 +755,247 @@ $\log b$, namely $\delta$. Some phase therefore has at most $\calD$
 strict falls. At a tie temporarily lower the winner by one and
 restore it after the pass. Update the loser's label if it fell.
 A disjoint matching costs at most three resets per fall. For a
-paid entry temporarily give the entrant the spare top label and
-then its intended label. Free elements can have the bottom label,
-with a reset at deletion if needed. There are at most $I$ deletions.
-Apply Theorem~A or Lemma~\ref{lem:trunc}.
+paid entry give the entrant the spare top label and then its
+intended label. On deletion set its label to the spare bottom
+label. Unrepresented elements start at the bottom. The top label
+is free between operations. There are at most $I$ deletions,
+so at most $3I+3\calD$ resets suffice. Apply
+Theorem~\ref{thm:range} or Lemma~\ref{lem:trunc}.
 \end{proof}
 
-\begin{theoremB}[subtraction bound]
+\begin{theorem}[subtraction bound]\label{thm:sub}
 Every normal trace satisfies
 $\calD\le A\le\SP(X)$ and
 $\SP(X)\le P^{O(1)}(\N+\calD)$.
-\end{theoremB}
+\end{theorem}
 \begin{proof}
-Use Lemma~\ref{lem:phase} with $M=O(\log n)$ and
-Lemma~\ref{lem:struct} with $K=\max(12,\ceil{L^4})$.
-The term $P^{O(1)}u$ is $o(A)$ by \eqref{eq:boundary}.
+Apply Lemma~\ref{lem:phase} with $M\le M_n$, so $\Gamma(M)=O(L)$,
+and Lemma~\ref{lem:struct} with $K=\ceil{L^4}$. For large $L$
+the coefficient of $A$ coming from $P^{O(1)}u$ is $o(1)$ by
+\eqref{eq:boundary}. For bounded $L$ use $d\le n-1$ directly.
 The lower inequalities count at most two unit charges per zig-zig.
+The next section sharpens the upper bound even with fewer drops.
 \end{proof}
 
 \section{Which memberships matter?}\label{sec:live}
-Use $\tau=e+\ceil{10\log L/\log(1/\rho)}$. Replace late internal
-losses by paid entries as in \eqref{eq:tail}, keeping their actual
-new gaps. Call the result $\E'$, with $I'=I+U$. A block is live
-if some descendant fragment performs a retained internal comparison.
-A comparison is live if its target block is live. A membership means
-one stay in a root block, including its split descendants.
+Fix a cutoff $\tau\ge e$. Call a pass early if its prior count is
+below $\tau$. Replace the $U$ late internal losses by deletions and
+paid entries as in \eqref{eq:tail}, keeping their actual new gaps.
+Call the resulting trace $\E'$, with $I'=I+U$ paid starts. A root
+block is live if it or a split descendant supplies an early internal
+comparison in $\E'$. A comparison in $\E'$ is live if the growing
+block receiving its loser is live. These tests precede any marking.
+A membership is one stay in a root block through splits and transfers.
 
 Mark the winner's membership at each live comparison. Whenever the
 target membership of a loser is marked, mark its previous membership
 and the winner's membership at that comparison. Stop the backward
-propagation at a paid entry. These rules define the least closed
-set, computed in reverse chronological order. In $\E'_{\live}$
-keep marked memberships and the comparisons carrying a loser into
-a marked membership. At a removed comparison delete its loser if
-still represented. Restrict splits and passages to subsequences.
+propagation at a paid entry. Take the least closed set, computed
+in reverse chronological order. In $\E'_{\live}$ keep the marked
+memberships and exactly the comparisons carrying a loser into a
+marked membership. At an omitted comparison delete its loser if
+still represented. Restrict splits and passes to subsequences.
 The closure rule supplies both endpoints of every retained pair.
 The pass cap survives this restriction, although density may fail.
 
-\begin{lemma}[activation and counting]\label{lem:live}
-Every marked member reaches depth at most $C_*$ at or after the
-source block's conversion. With $A_*=A(\E'_{\live})$,
-\begin{equation}\label{eq:live}
- A-U\le (\tau+1)(I'+A_*).
-\end{equation}
+\begin{lemma}[activation and paid starts]\label{lem:live}
+Every marked member reaches depth at most $C_*$ at or after its
+source block's conversion. Let $A_*=A(\E'_{\live})$ and let $Z$
+count the paid starts of $\E'$ whose new memberships are marked.
+For $m\ge1$,
+\begin{align}
+ A-U&\le I+U+\tau(Z+A_*),\label{eq:live}\\
+ Z&=O(C\log(2K)+u+U).\label{eq:starts}
+\end{align}
 \end{lemma}
 \begin{proof}
-Follow the element forward through the retained losses responsible
-for its mark. It eventually wins into a live growing block of its own.
-Lemma~\ref{lem:struct} makes its creator shallow after that win.
-Each move to a dead block ends a chain of losses until the next
-paid entry, so there are at most $I'$ such moves. Every live
-comparison has a marked winner, and one marked membership wins at
-most $\tau$ times. At most $I'+A_*$ marked memberships begin.
+Follow a marked element forward along the losses responsible for
+its mark. It eventually wins into a live growing block of its own.
+By Lemma~\ref{lem:struct} that block's creator becomes shallow at
+or after this win. The win occurs after conversion of the original
+source, as required.
+
+A loss into a dead block ends the chain of internal losses begun by
+a paid start. No further such loss is possible there before deletion
+or another paid start. Hence at most $I+U$ early comparisons have
+dead targets. All other early comparisons have marked winners.
+There are exactly $Z+A_*$ marked memberships, since every unpaid
+marked entry comes from one retained comparison. Each wins at most
+$\tau$ times in early passes. This proves \eqref{eq:live}.
+
+Only $O(C)$ distinct symbols ever reach depth $C_*$ or less.
+Initially there are at most $2^{C_*+1}-1$, and each rotation can
+bring in at most $2^{C_*}$ more from the next level
+(Lemma~\ref{lem:hits}). Here $C\ge1$. Thus there are $O(C)$ marked
+initial entries. A boundary exit from an initial lineage can also
+start a marked membership only for one of these same shallow hits,
+and each symbol has at most one such exit. Splits do not renew that
+allowance. Singleton replacements cost $O(C)$. For all other boundary
+starts the noninitial fragment count in Lemma~\ref{lem:struct}
+gives $O(C\log(2K)+u)$. Adding at most $U$ late starts proves
+\eqref{eq:starts}.
 \end{proof}
 
-\begin{theoremP}[significant large drops]
-There is an $\epsilon=P^{-O(1)}$ such that \eqref{eq:overview}
-holds with $Q$ the sum of $\delta$ over pairs in $\E'_{\live}$
-satisfying $g(v)\ge\epsilon g(w)$.
-\end{theoremP}
+\subsection{The weighted reduction}
+
+To define $Q$, use the constants of Lemma~\ref{lem:struct} and fix
+\[
+ K=\ceil{L^4},\qquad
+ \tau=e+\ceil{10\log L/\log(1/\rho)},\qquad \Gamma_n=\Gamma(M_n).
+\]
+Take $F,H$ from \eqref{eq:F}--\eqref{eq:H} with this cutoff and
+the bucket count $b$ of Section~\ref{sec:pair} evaluated at
+$G=\Gamma_n$. Set
+\[
+ H_0=1+F(\Gamma_n)+3H(\Gamma_n),\qquad
+ \epsilon=\frac{1}{12H_0},\qquad
+ Q=\bigD(\E'_{\live})=\sum_{\substack{(v,w)\ \mathrm{in}\ \E'_{\live}\\
+                     g(v)\ge\epsilon g(w)}}\delta(v,w).
+\]
+Use the gaps immediately before the pair. This defines $Q$ for the
+given $S_0,X,\T$ by the fixed block convention and signed offsets,
+without optimizing over partitions or logarithmic phases.
+We have $H_0=P^{O(1)}$ by the truncated estimate.
+
+\begin{theorem}[significant large drops]\label{thm:big}
+Uniformly over the fixed normal class and all initial splay trees,
+\[
+ Q\le\calD\le A\le\SP(X),\qquad
+ \SP(X)\le O(n)+P^{O(1)}(C+Q).
+\]
+\end{theorem}
 \begin{proof}
-Let $H_0\ge1$ bound the truncated coefficient in
-Lemma~\ref{lem:phase} for $M=O(\log n)$. It is $P^{O(1)}$.
-Take $\epsilon=1/(12H_0)$. Since
-$-\log(1-y)\le 3y$ for $0\le y\le1/2$, the omitted weight is
-at most $3\epsilon A_*$. Thus $A_*\le 2H_0(I'+Q)$.
-Using \eqref{eq:live} and \eqref{eq:tail} gives
+The lower bounds follow from Theorem~\ref{thm:sub}. Assume $m\ge1$.
+Apply Lemma~\ref{lem:phase} to the projection with $Z$ insertions.
+Since $-\log(1-y)\le3y$ for $0\le y\le1/2$, omitted pairs there
+weigh at most $3\epsilon A_*$. Hence
 \[
- A\le P^{O(1)}\bigl(I+Q+L^{-10}(A+I)\bigr).
+ A_*\le H_0(Z+Q+3\epsilon A_*)\le H_0(Z+Q)+A_*/4,
+ \qquad A_*\le 2H_0(Z+Q).
 \]
-Absorb the tail and apply \eqref{eq:boundary}--\eqref{eq:struct}
-as in Theorem~B.
+In particular \eqref{eq:live} yields
+\[
+ A\le I+2U+\tau\bigl((1+2H_0)Z+2H_0Q\bigr).
+\]
+Only the first term requires a count of all initial memberships.
+By \eqref{eq:struct} and \eqref{eq:starts}, for an absolute $c_0$
+and $W=O(1+\tau H_0)=P^{O(1)}$,
+\begin{equation}\label{eq:abs}
+ A\le c_0 n+W\bigl(C\log(2K)+Q+u+U\bigr).
+\end{equation}
+Now $u\le16A/K$ and
+\[
+ U\le L^{-10}(I+A)
+   =O\bigl(L^{-10}(n+C\log(2K)+A)\bigr).
+\]
+Since $W/K+WL^{-10}=o(1)$, we absorb the terms in $A$ for large
+$L$. The extra coefficient of $n$ is only $O(WL^{-10})$. Using
+\eqref{eq:boundary}--\eqref{eq:struct} gives the result. For bounded
+$L$ the direct depth bound suffices.
 \end{proof}
 
-The two inequalities identify the same limiting power of $L$ for
-$1+Q/\N$ and $1+\SP(X)/\N$, even after taking suprema over a family
-of normal traces at each $n$. Indeed their logarithms differ by
-$o(\log L)$. Thus $Q=O(\N L^{1-\eta})$ for some fixed $\eta>0$
-is equivalent to a fixed power saving for splaying. More explicitly,
-the uniform estimate on $Q$ over all normal traces is equivalent to
-\[
- \SP_{S_0}(X)=O\big((n+\OPT(X))L^{1-\eta'}\big)
- \quad\text{for all $S_0,X$ and some $\eta'>0$}.
-\]
-For sufficiency choose the trace from \cite[Theorem~2]{Chmel} and
-take $\eta'=\eta/2$ for $0<\eta\le1$. Necessity uses only
-$\OPT(X)=O(C)$ for each normal trace. For the literal
-little-$o$ question, $Q=o(\N L)$ is necessary, while
-$Q=o(\N L/P^a)$ is sufficient for a sufficiently large absolute
-$a$. These are distinct tests.
+The linear term in \eqref{eq:overview} pays for startup outside
+$Q$. Initial gaps can enter $Q$ through early marked comparisons,
+and changing either initial tree can change which memberships are
+marked. In particular the theorem gives no bound on $Q$ in terms
+of $C$ alone.
 
-\begin{theoremE}[depth drift]
+For every nonempty family of traces in the fixed class at size $n$,
+the logarithms of the suprema of $1+Q/\N$ and $1+\SP(X)/\N$ differ
+by $o(\log L)$. This follows by taking the same supremum on both
+sides of the pointwise inequalities. With the fixed constants chosen
+to include the normal form, a uniform estimate
+$Q=O(\N L^{1-\eta})$ for some fixed $0<\eta\le1$ is equivalent to
+the existence of a fixed $\eta'>0$ such that
+\[
+ \SP_{S_0}(X)=O\bigl((n+\OPT(X))L^{1-\eta'}\bigr)
+ \quad\text{for all $S_0,X$}.
+\]
+For sufficiency choose the trace of \cite[Theorem~2]{Chmel} and
+take $\eta'=\eta/2$, or any $0<\eta'<\eta$. Necessity uses only
+$\OPT(X)=O(C)$ and $Q\le\SP(X)$. For an unrestricted little-$o$
+bound, $Q=o(\N L)$ is necessary, while $Q=o(\N L/P^a)$ is
+sufficient for a sufficiently large fixed $a$.
+
+\subsection{Drift with linear initialization}
+
+\begin{theorem}[depth drift]\label{thm:drift}
 Suppose $|r_t(v)-d_0(v)|\le D$ for a time-independent reference
-$d_0$ and every symbol at every time in a normal trace. Then
+$d_0$ and every symbol at every time in a normal trace. For a
+sufficiently large integer $g_0$ depending only on the fixed class,
+put $G_D=g_0+\ceil{\log(1+\min\{D,M\})}$. Then
 \[
- \SP(X)\le P^{O(1)}(1+\log(1+D))(n+C).
+ \SP(X)=O\bigl(n+C G_D\log^3(2G_D)\bigr).
 \]
-It suffices to impose drift on the keys alone, increasing $D$ by
+It suffices to impose drift on keys alone, increasing $D$ by
 $O(1)$ for the nulls.
-\end{theoremE}
+\end{theorem}
 \begin{proof}
-For a marked element, activation and the triangle inequality bound
-its depth at \emph{every} time by $C_*+2D$. In particular this holds
-when its gap is assigned, even before the first request. In the
-projected trace the gap at every paid entry is at most
-$1+C_*+2D$. Until the next paid entry, losses subtract and other
-operations preserve the gap. The sum of the uncapped logarithmic drops
-along that chain telescopes to at most $\log(1+C_*+2D)$.
-Consequently $Q\le I'\log(1+C_*+2D)$. One can replace $D$ in this
-last bound by $\min(D,M)$ up to a constant, using the original depth
-cap. Thus even the factor on $U$ and $u$ is at most $LP^{O(1)}$.
-The cutoffs in Theorem~B$^+$ absorb both terms. The adjacent-null
-bound proves the last assertion.
+Assume $m\ge1$. For this proof alone use a new cutoff and form the
+marking again, with
+\[
+ K=G_D^4,\qquad
+ \tau=e+\ceil{10\log G_D/\log(1/\rho)} .
+\]
+Every marked element becomes shallow by Lemma~\ref{lem:live}.
+Its depth at \emph{every} time, including initialization, is at
+most $C_*+2D$ by the triangle inequality. Its paid starting gap is
+at most $\min\{M,1+C_*+2D\}$, since ordinary entries use a depth
+difference and replacement singletons have gap one. This also
+covers a late loss made paid. On each marked chain gaps subsequently
+decrease by subtraction or stay fixed.
+
+Use unshifted labels $2+\floor{\log g}$ with spare bottom and top
+labels. The range fits in $[G_D]$ by choosing $g_0$ large enough.
+Count single-unit changes on the projection. Along a chain all
+permanent downward steps telescope to at most $G_D$, for a total
+of at most $G_D Z$. At a tied comparison, temporarily lower the
+winner by one and restore it after the pass. Each tie forces a
+permanent fall of the loser by Lemma~\ref{lem:phase}, paying for
+these two steps. Raising a paid entrant to the top, settling its
+label and clearing it on deletion cost $O(G_D)$ per chain. Thus
+$V=O(G_D Z)$. By \eqref{eq:units}, even without projected density,
+\[
+ A_*\le G_D Z+(1+c)\tau V=O(\tau G_D Z).
+\]
+Substituting in \eqref{eq:live} and using \eqref{eq:starts} and
+\eqref{eq:struct} gives
+\[
+ A\le O(n)+O(\tau^2G_D)\bigl(C\log(2K)+u+U\bigr).
+\]
+Here $u\le16A/G_D^4$ and $U\le G_D^{-10}(I+A)$, with
+$I=O(n+C\log(2K)+u)$. The resulting coefficient of $A$ on the
+right is $O(\tau^2/G_D^3+\tau^2/G_D^9)$. Choose $g_0$ so this
+is at most $1/2$ throughout. The tail adds only
+$O(\tau^2/G_D^9)$ to the coefficient of $n$.
+Since $\tau,\log(2K)=O(\log(2G_D))$, \eqref{eq:boundary} and
+\eqref{eq:struct} give the stated estimate. For a null use the
+reference of a fixed adjacent key and the proper-rib bound.
 \end{proof}
 
-This proof avoids charging the initial potential of every element.
-For example, entries in deep, never used portions of $S_0$ contribute
-to $I$ but do not need a budget of $L$ decreases apiece. The theorem
-applies to a prescribed drift-limited comparator. It implies a bound
-against $\OPT$ on families admitting such a comparator with
-$C=O(\OPT)$.
+The estimate applies to the prescribed comparator. A comparison
+with $\OPT$ at the same drift requires a family admitting such
+traces with $C=O(\OPT)$.
 
 \section{Sorting and the geometry of one block}\label{sec:single}
 
-The subtractive pairing game uses the block rules of Section~\ref{sec:pair}.
-Paid entries may choose any gap in $[M]$. A match compares the current
-gaps and uses \eqref{eq:sub}. There are no other gap changes.
-We first ask what this game permits in isolation.
+In the subtractive game $M$ bounds the \emph{raw gaps}. For this
+test use exactly $M$ members, with initial gaps a permutation of
+$[M]$. The schedule is the multipass delete-min procedure of
+Fredman et al.~\cite[Fig.~15]{Heap}. The point of the test is to
+transfer the comparison lower bound to logarithmic drop weight.
 
-\begin{theoremC}[sorting obstruction]
-There is a comparison-only schedule on a single block of $M$ distinct
-gaps, with no subsequent insertions, splits or resets, for which a
-uniform random permutation of $[M]$ satisfies
+\begin{theorem}[sorting obstruction]\label{thm:sort}
+There is a comparison-only schedule starting with a single block
+of $M$ distinct gaps, with no subsequent paid entries, splits or
+resets, for which a uniform random permutation of $[M]$ satisfies
 \[
  \mathbb E A\ge\log(M!),\qquad
  \mathbb E\calD\ge
  \frac{M\log M}{2^{O(\sqrt{\log^{(2)}M\,\log^{(3)}M})}}.
 \]
 One growing block per creator and density $1/3$ suffice.
-\end{theoremC}
+\end{theorem}
 \begin{proof}
 Give the initial creator value zero and the elements permanent distinct
 priorities $\pi(w)$. For a member of a block created by $u$,
@@ -749,16 +1014,20 @@ order. The pairing rule is fixed in advance. The identities of the
 later lists depend only on previous comparison bits. Hence the binary
 decision tree has $M!$ distinguishable leaves. Kraft's inequality
 and convexity give average depth at least $\log(M!)$.
-Lemma~\ref{lem:phase} gives the second assertion after subtracting
-the $M$ initial entries.
+For the drops, Lemma~\ref{lem:phase} with $I=M$ gives
+\[
+ M+\mathbb E\calD=\Omega\bigl(\log(M!)/\Lambda(\Gamma(M))\bigr).
+\]
+Since $\Lambda(\Gamma(M))=(\log M)^{o(1)}$, subtracting $M$
+gives the second assertion.
 \end{proof}
 
-Disjoint repetitions and $M=\Theta(\log n)$ give an
-$\Omega(I\log\log n)$ worst-case bound for the raw game. Equivalently,
-these plays use static priorities in a range of size $M+1$ in the
-ordered interface. In the contracted interface the range is only
-$O(\log M)$, and the contractions require resets. This distinction
-reconciles Theorems~A and~C1.
+Disjoint repetitions with $M=\Theta(\log n)$ give
+$\Omega(I\log\log n)$ worst-case \emph{activity} in the raw game.
+As an ordered game on static priorities, shift $0,\ldots,M$ up by
+one. Then $G=M+1$ and there are no resets. The contracted play
+instead uses $G=\Gamma(M)=4+\ceil{\log M}$ and pays for label
+resets. Only the latter substitution gives the stated drop bound.
 
 \subsection{A variation estimate}
 
@@ -767,7 +1036,7 @@ $\TV(B)=\sum_{i<s}|g(w_i)-g(w_{i+1})|$. In a block sharing an
 offset this equals the variation of the depths. We use the same
 notation for any specified subsequence, with new consecutive pairs.
 
-\begin{theoremD}[first losses]
+\begin{theorem}[first losses]\label{thm:first}
 Start with one block of $N$ elements, gaps at most $M$ and variation
 $V$. There are no later paid entries. Splits and deletions are allowed.
 With $l=\max(2,\log M)$,
@@ -775,7 +1044,7 @@ With $l=\max(2,\log M)$,
  \calD=O(N\log l+V/l),\qquad
  A\le 2^{O(\sqrt{\log l\,\log^{(2)}l})}(N+V/l).
 \]
-\end{theoremD}
+\end{theorem}
 \begin{proof}
 When $w$ first loses from the initial lineage, denote its new gap
 by $y_w$. At any one pass index the paired intervals have disjoint
@@ -815,7 +1084,7 @@ including both ends. For zero or one terminal the interior is empty.
 For filtered lists this definition uses the true LCA, which can be
 absent from the list.
 
-\begin{theoremOne}[snapshot disjointness]
+\begin{theorem}[snapshot disjointness]\label{thm:snapshot}
 Fix arbitrary $S,T$ on $n$ keys, including nulls as above. Any consecutive
 one-sided child block $B=(w_1<\cdots<w_s)$ satisfies
 \[
@@ -826,7 +1095,7 @@ The Cartesian tree of its ranks is the tree induced by the ancestor
 relation on its terminals. For any simultaneous partition into such
 blocks, the sets $\Int_T(B)$ are pairwise disjoint. In particular
 $\sum_B|\Int_T(B)|\le2n+1$.
-\end{theoremOne}
+\end{theorem}
 \begin{proof}
 The union of $H(w_i),\ldots,H(w_j)$ covers the whole interval between
 the endpoints. Its minimum-depth symbol $a$ in that interval belongs to
@@ -872,9 +1141,10 @@ An original ancestor of a hit symbol therefore either becomes shallow
 itself or is one of the $R$ demoted parents.
 \end{proof}
 
+\newpage
 \subsection{One source at arbitrary height}
 
-\begin{theoremTwo}[single-block closure]
+\begin{theorem}[single-block closure]\label{thm:single}
 Start a subtractive play on one block $B_0$ of $N$ symbols with gaps
 equal to their initial comparator depths up to a common translation.
 There are no later paid entries. Suppose the activation property of
@@ -889,13 +1159,13 @@ passes. Even if the comparator starts at arbitrary height,
 \]
 For $W=\varnothing$ use the singleton root tree. The empty source
 has activity zero.
-\end{theoremTwo}
+\end{theorem}
 \begin{proof}
 Use the full marking rule before truncation, so each retained loss
 can be followed back to an initial member. In particular retained
 first losses have both endpoints in $W$. Put $V=\TV(W)$.
 Write $U$ for the original late losses at the cutoff in
-Section~\ref{sec:live}. At most $N$ losses enter dead blocks.
+the weighted reduction in Section~\ref{sec:live}. At most $N$ losses enter dead blocks.
 Every other early comparison has a marked winner with at most
 $\tau$ early wins per membership. If $A_*$ counts all comparisons
 retained by the full closure, then
@@ -936,8 +1206,8 @@ Use \eqref{eq:singlelive} and absorb $P^{O(1)}U$ by \eqref{eq:tail}.
 The inorder bound and Lemma~\ref{lem:hits} finish the proof.
 \end{proof}
 
-Theorem~2 is conditional only on the stated one-source and activation
-rules. It uses no height bound. A subsequence of a general execution
+Theorem~\ref{thm:single} is conditional only on the stated one-source
+and activation rules. It uses no height bound. A subsequence of a general execution
 obtained by erasing all other sources need not satisfy these rules.
 In particular, a comparison with an erased winner can change a
 surviving gap.
@@ -945,9 +1215,8 @@ surviving gap.
 \section{Local charges and repeated use of the same path}\label{sec:period}
 
 We first describe a family of actual BST executions. Two choices of
-the initial splay tree will test different charges. Write $v(A,B)$
-for a tree rooted at $v$ with left and right trees $A,B$, with
-$\empt$ standing for an empty subtree. A lone key denotes a leaf.
+the initial splay tree will test different charges. We use the tree
+notation of Section~\ref{sec:trace}.
 
 \subsection{A sweep with two moving symbols}\label{sec:sweep}
 
@@ -968,7 +1237,8 @@ Here the last expression for $f$ specifies the end of the chain.
 In particular $r_T(z)-r_T(b)=2r+3$, where $r_T$ denotes depth.
 Throughout a scan along the right spine, rotate the next key over
 the root and request it. The old roots form the left outer spine.
-All proper ribs have bounded length.
+During this scan the proper ribs have bounded length. This assertion
+concerns the scan only.
 
 Write $U^\to,V^\to$ for right spines on the indicated keys. Define
 \[
@@ -995,14 +1265,14 @@ new prefix $(b,z)$. For $i=h$ the winner is $b$.
 
 \subsection{What a local potential must pay}
 
-\begin{theoremThree}[a shallow comparator and large positive charges]
+\begin{theorem}[a shallow comparator and large positive charges]\label{thm:sweep}
 For arbitrarily large $h$ there is a bounded-proper-rib $1$-tortoise
 sweep of cost $O(h)$ and splay cost $O(h)$ producing $h-1$ growing
 blocks of combined variation $\Omega(hr)$. With $r=h^2$, a legal
 singleton refinement gives $\Omega(h\log r)$ in positive insertion
 increments of the minimum-normalized logarithmic point gaps, even
 if each growing block uses its final minimum from the outset.
-\end{theoremThree}
+\end{theorem}
 \begin{proof}
 Use $s_0$ alone and the sweep tree just given. Initially take shrinking
 singletons. The right growing block of each new winner is empty.
@@ -1039,13 +1309,13 @@ separately terminated lists adds exactly
 $a+b-|a-b|=2\min(a,b)$. For signed offsets the expression is
 $|a|+|b|-|a-b|$.
 
-\begin{theoremCut}[offset variation]
+\begin{theorem}[offset variation]\label{thm:offset}
 A reversible depth-two comparator rotation can raise $\Psi$ by
 exactly $2r$, for any integer $r\ge5$, with only shrinking singletons.
 In the singleton sweep with $r=h^2$, individual insertions can raise
 $\Psi_{\rm ord}$ by $4r-O(h)$ on each of $h-2$ consecutive requests,
 even with the final-minimum convention.
-\end{theoremCut}
+\end{theorem}
 \begin{proof}
 For the first claim take a common minimum root. In its right subtree
 let $u,v$ be the two largest keys, $u<v$. The comparator subtree
@@ -1094,14 +1364,14 @@ the change from the old membership to the new one, with no intervening
 charge for an undefined offset at deletion.
 \end{proof}
 
-\begin{theoremFour}[adjacent logarithmic differences]
+\begin{theorem}[adjacent logarithmic differences]\label{thm:diff}
 For a block set
 $\Phi_{\rm diff}(B)=\sum_{i<|B|}\log(1+|g(w_{i+1})-g(w_i)|)$.
 Deletion, splitting, conversion, uniform shifts and transfers never
 increase the summed potential. The positive increments on entry can
 sum to $\Omega(h\log r)$ in the sweep. This also occurs for internal
 losses in the prepared sweep below.
-\end{theoremFour}
+\end{theorem}
 \begin{proof}
 A deletion replaces two differences by their sum, and
 $1+|a+b|\le(1+|a|)(1+|b|)$. A split removes a summand and the other
@@ -1115,31 +1385,35 @@ simultaneous releases at a source.
 
 \subsection{A periodic example surviving the backward closure}
 
-Call a converted root block boundary-created if it received at least
-one boundary entry during growth. For a block $Q$ write $Q^\ell$
-for its marked members in their original order. Measure depths and
-Steiner trees at conversion, before the uniform rank update if a
-rotation causes conversion. The next result concerns the literal
-speed constraint. The resetting portion of the comparator need not
-have bounded proper ribs.
+Call a root block dynamic if created after initialization, and
+boundary-created if it received a boundary entry during growth.
+For a converted block $B$ write $B^\ell$
+for the members marked by Section~\ref{sec:live} in their original
+order. Measure depths and Steiner trees at conversion, before the
+rank update if a rotation causes conversion. The next result allows
+a choice of extra cuts. The speed constraint and height bound alone
+do not impose the proper-rib condition of a normal trace.
 
-\begin{theoremPeriodic}[repeated live interiors]
-For arbitrarily large $n$ and every $R\ge1$ there is an $R$-period
-execution with $m=\Theta(R\log n)$, comparator height $O(\log n)$,
-at most one rotation per access and lower endpoint depth at most
-three. Both costs are $\Theta(m)$. Among the dynamic boundary-created
-root blocks there is a family $\mathcal B$ for which
+\begin{theorem}[repeated live interiors]\label{thm:period}
+For arbitrarily large $n$ and every $R\ge1$ there exist an $R$-period
+execution and a choice of block refinement using $O(\log n)$ extra
+cuts and conversions per period with the following properties.
+There are $m=\Theta(R\log n)$ requests. The comparator has height
+$O(\log n)$ and makes at most one rotation per access, at lower
+endpoint depth at most three. Both costs are $\Theta(m)$. For
+this refinement there is a family $\mathcal B$ of dynamic
+boundary-created root blocks such that
 \[
- \sum_{Q\in\mathcal B}\TV(Q^\ell)
+ \sum_{B\in\mathcal B}\TV(B^\ell)
  =\Theta(m\log n),\qquad
- \sum_{Q\in\mathcal B}|\Int_{T_{Q}}(Q^\ell)|
+ \sum_{B\in\mathcal B}|\Int_{T_B}(B^\ell)|
  =\Theta(m\log n).
 \]
-Here $T_Q$ is the conversion snapshot. The bounds also hold for the
-full blocks, and for the sums over all dynamic converted root blocks.
-The marks use the significant-pass closure of Section~\ref{sec:live}
-for any cutoff of at least two passes.
-\end{theoremPeriodic}
+Here $T_B$ is the conversion snapshot. The same refinement works
+for every pass cutoff $\tau\ge2$. The estimates also hold for full
+blocks and for the sums over all dynamic converted root blocks.
+There is no uniform proper-rib requirement on the execution.
+\end{theorem}
 
 \begin{figure}[t]
 \centering
@@ -1181,9 +1455,11 @@ lies off the path between the two extreme marked terminals.}
 
 \begin{proof}
 Set $r=h$, use all $s$ keys, and first work on the $5h+6$ keys
-in Section~\ref{sec:sweep}. At the beginning of each period take shrinking singletons
-on the active part. We explain the cost of enforcing the convention
-at the end of the proof.
+in Section~\ref{sec:sweep}. Initialize the active part in shrinking
+singletons. At the end of each period convert and split the active
+lists back to singletons. Between these times make only the cuts
+specified by the structural construction. In particular leave the
+four-member blocks below intact until use.
 
 \named{Preparation}
 Let $D_1=X_1$ and recursively set
@@ -1221,8 +1497,8 @@ before the transfers at the end of their splay.
 On the request for $x_{i-1}$, the prepared pair acquires the prefix
 $(b,z)$. Consequently the right block of $x_i$ at conversion is
 \begin{equation}\label{eq:marked}
- Q_i=(b,z,x_{i+1},p_i)\quad(2\le i<h),\qquad
- Q_h=(b,z,c,p_h).
+ B_i=(b,z,x_{i+1},p_i)\quad(2\le i<h),\qquad
+ B_h=(b,z,c,p_h).
 \end{equation}
 Conversion can occur during the restoration of priorities, on
 promotion of $x_i$, or at its splay. In all three cases the entries
@@ -1231,7 +1507,7 @@ their use. They hang at $z,p_i$ on the path to $x_i$,
 the promotion of $x_i$ shifts them together, and the side minima
 isolated for its own splay lie below the two hit vertices.
 In particular both losses in \eqref{eq:trip} are now internal
-for $2\le i\le h$. Each $Q_i$ is used on its first splay.
+for $2\le i\le h$. Each $B_i$ is used on its first splay.
 Figure~\ref{fig:sweep} shows the two entries which continue to the
 next block.
 
@@ -1281,15 +1557,15 @@ its interior is needed.
 The comparison at $t$ makes the left block of $z$ live. The internal
 win of $z$ over $c$ at $b$ therefore marks $z$ in the left block of
 $b$. That comparison also makes the latter block live, so $b$ is
-marked in $Q_h$. The loss of $z$ to $b$ marks $z$ in $Q_h$ as well.
+marked in $B_h$. The loss of $z$ to $b$ marks $z$ in $B_h$ as well.
 Induction through \eqref{eq:marked} marks $b,z$ and $x_{i+1}$ in
-every $Q_i$, $2\le i\le h-2$. All these implications use only
+every $B_i$, $2\le i\le h-2$. All these implications use only
 the first two passes. Further marks cannot shorten variation or
 remove the branch below $b$ in this family, since the only additional
 terminal possible is $p_i<x_{i+1}$.
 
 \named{Size}
-At the conversion of $Q_i$ the extreme marked terminals are $b$
+At the conversion of $B_i$ the extreme marked terminals are $b$
 and a key at most $x_{i+1}$. Their path avoids the entire left branch
 below $b$ leading to $z$. That branch contributes $2r+3$ vertices
 after exclusion of $b$. The difference of depths of $z$ and $b$
@@ -1341,8 +1617,9 @@ memberships cannot generate internal pairs before moving again.
 The three-terminal certificates and their two sums therefore repeat
 exactly. Additional marks can only strengthen these lower bounds.
 
-Attach the fixed padding above $b$ as in Theorem~3A. All transformations
-use only the active top, so padding is untouched and $\log n=\Theta(h)$.
+Attach the fixed padding above $b$ as in Theorem~\ref{thm:sweep}.
+All transformations use only the active top, so padding is untouched
+and $\log n=\Theta(h)$.
 The active part has height $O(h)$ throughout. The number of entries
 into dynamic growing blocks is $O(h)$ per period, since there are
 $O(h)$ actual splay rotations and $O(h)$ comparator rotations at
@@ -1354,28 +1631,38 @@ filtering. This proves the matching upper bounds and completes
 the proof.
 \end{proof}
 
-In particular a bound obtained by adding the full variation or
-the full interior size at each conversion can exceed the offline
-cost by $\Theta(\log n)$, even for $m\gg n$. The example allows
-a charge which accounts for the reuse of a path. Its large sums
-do not imply a large drop statistic, since $\calD\le\SP(X)$.
+\named{Dependence on the splits}
+Keep both trees, all rotations and all requests fixed. In a second
+refinement, after each conversion and before use, split the active
+source into singletons. Each such cut can be charged to an entry
+of the converted block, so $O(h)$ extra cuts per period suffice.
+Every pairing is now a boundary pairing. Its loser still enters
+the same growing block of the winner, so the unfiltered conversion
+snapshots persist. There are no internal pairs to seed the backward
+closure and both marked sums vanish.
+
+Thus the marked lower bound is existential in the refinement, even
+when $m\gg n$. Moreover the rearrangement with $U^\to$ below $x_h$
+creates a proper right rib of length at least $r$. The execution does
+not establish an obstruction on normal traces. The large snapshot
+sums are consistent with small drop weight, since $\calD\le\SP(X)$.
 
 \section{What a tortoise comparison implies}\label{sec:padding}
 
 A $t$-tortoise spaces rotations at least $t$ accesses apart and rotates
 only edges with lower endpoint at depth at most three. Let $\OPT_t$
-be its minimum cost with free initial tree. We use Iacono's
-numbering~\cite{Iacono}. We first separate two questions. How
-expensive is the best tortoise on the original word? What can one
+be its minimum cost with free initial tree. We use the definitions
+in \cite{Iacono}. Two questions arise. How expensive is the best
+tortoise on the original word? What can one
 deduce from competitiveness on \emph{all} words, including padded ones?
 
 \subsection{Separation on the same word}
 
-\begin{theoremI}[offline separation]
+\begin{theorem}[offline separation]\label{thm:sep}
 For sufficiently large $n$ there are arbitrarily long sequences with
 $\OPT(X)=\Theta(m)$ and $\OPT_1(X)=\Theta(m\log n)$. Consequently
 $\sup_{X\ne\varnothing}\OPT_1(X)/\OPT(X)=\Theta(\log n)$.
-\end{theoremI}
+\end{theorem}
 \begin{proof}
 The upper bound follows by keeping a balanced tree fixed. For the
 lower bound put $B=\floor{(\log n)/32}$ and partition an initial
@@ -1451,8 +1738,8 @@ and after the access, and the hanging trees are unchanged. These
 facts follow by adding a visited vertex along an edge of the current
 top and rotating only visited endpoints. Take $S_0=S_{m+1}=\varnothing$
 and $W_i=S_{i-1}\cup S_i\cup S_{i+1}$. A union of consecutive such
-tops is a common top for the whole corresponding transformation:
-enlarging a top by an ancestor-closed set in its hanging trees
+tops is a common top for the whole corresponding transformation.
+Enlarging a top by an ancestor-closed set in its hanging trees
 preserves the same hanging structure on both sides.
 
 Write $R(T,y)$ for promotion of $y$ by successive single rotations.
@@ -1489,7 +1776,8 @@ tree after the first $j$ requests. On a nonrepeat $y_j$ the visible
 tree becomes $R(T_j,y_j)$. On a repeat the visible tree is left
 unchanged. The construction uses $T_j$ for the full input prefix,
 so its simulation can distinguish two different lengths of the same
-run. This matters when applying Theorem~2 in the proof of Theorem~1.
+run. This matters in Iacono's application of his Theorem~2 to prove
+his Theorem~1.
 
 \begin{proposition}[failure of repeat invariance for the simulation]
 There is a deterministic online $A$ for which the displayed simulation
@@ -1516,7 +1804,7 @@ For $n=30$ and $q=20$, cloning the simulated tree after each nonrepeat
 and promoting the requested key gives the following counts.
 For the last column, walk to the request and back, remove identical
 hanging subtrees from the two tops, and transform the remaining
-top via the right spine as in Theorem~3B. A rotation at lower
+top via the right spine as in Theorem~\ref{thm:period}. A rotation at lower
 depth $d$ costs $d+1+(d-1)=2d$ movements and rotations including
 return, with the access fee charged once.
 \[
@@ -1540,11 +1828,11 @@ lie on tops of at most three keys. On $X$ the searches alone cost
 $\Omega(nq)$.
 \end{proof}
 
-The example concerns the proposed transformation. It gives no
-counterexample to the existence of a different algorithm satisfying
-the conclusions of Lemma~13 or Theorem~1. In particular the frozen
-algorithm was not assumed competitive. A sufficient additional
-hypothesis for a direct reduction is
+The example concerns the proposed transformation. It leaves open
+the existence of a different algorithm satisfying the conclusions of
+\cite[Lemma~13 and Theorem~1]{Iacono}. The frozen algorithm was not
+assumed competitive. A sufficient additional hypothesis for a direct
+reduction, along the lines of \cite[Section~8]{Iacono}, is
 $A_T(X)\le c_0(A_T(X^{(K)})+|X^{(K)}|)$ for every padding.
 Substitution in the padding proof gives $O(c_0(c+1)t)$ competitiveness
 with the corresponding additive term. If $A$ itself ignores repeats,
@@ -1555,15 +1843,25 @@ simulation cost is controlled.
 \clearpage
 \section{Verification and open questions}
 
-The companion program checks finite instances with integer arithmetic
-for combinatorial decisions. It enumerates the sorting transcripts for
-sizes two through eight and all pairs of BST shapes through five keys,
-including the interiors of subintervals. It checks the recurrence,
-reset cases, phase discretizations, drift and shallow-hit inequalities.
-It evaluates both offset variations in Theorem~C2 on explicit trees.
-It constructs the four-key transition graph, realizes complete
-periods with actual rotations, and follows the memberships used in
-the lower bound. For the certified triples $\{x_{i+1},z,b\}$,
+\named{Scope of the computations}
+The companion program checks finite instances. It evaluates the
+truncated recurrence at six rounded parameter choices, tests
+reset and split traces, and samples the logarithmic phase at
+rational points using integer powers. On truncated sorting plays
+it counts marked paid starts, dead targets and unit changes, and
+checks the projected adjacency and incidence bounds. It enumerates
+sorting transcripts through eight keys and all pairs of BST shapes
+through five keys. It also checks the worked junction, shallow hits,
+two-rotation drift histories and the two offset examples of
+Theorem~\ref{thm:offset}.
+
+\named{Periodic certificates}
+For Theorem~\ref{thm:period} it constructs the four-key transition
+graph, executes complete periods on both trees and tracks selected
+memberships by owner and side through the marking suffix. This
+replay tests the chains used in the proof. It omits some conversions
+and does not enumerate every mark or alternative refinement.
+For the certified triples $\{x_{i+1},z,b\}$,
 $2\le i\le h-2$, the per-period sums are exactly
 \[
  (h-3)(4r+6)+h(h-3)/2\quad\text{and}\quad(h-3)(2r+3),
@@ -1571,38 +1869,56 @@ $2\le i\le h-2$, the per-period sums are exactly
 respectively. Indeed $b$ is $h-i$ edges below $x_{i+1}$, and $z$
 is $2r+3$ edges below $b$. These are lower certificates for the full
 closure. At $h=r=32$ the program obtains $4350$ and $1943$,
-and four complete periods multiply both integers by four. The visit and full pointer counts in
-Section~\ref{sec:padding} are reproducible finite calculations.
-The asymptotic bounds, the closure argument and the offline union
-bound are analytic.
+and four complete periods multiply both integers by four. The visit
+and full pointer counts in Section~\ref{sec:padding} are reproducible
+finite calculations. The general recurrence, continuous phase
+average, structural counting, asymptotic estimates and union bound
+over offline schedules are analytic arguments.
 
-The main remaining question is whether the retained drop statistic
-admits a power saving on normal traces. The example in
-Section~\ref{sec:period} suggests keeping track of the amount subtracted
-from a moving terminal, since the length of the branch leading to it
-can recur many times. A separate question is whether the loss in
-Theorem~B$^+$ can be reduced enough to preserve an arbitrary
-little-$o$ saving. Unrestricted $o(\log\log n)$ competitiveness and
-dynamic optimality of splay trees remain open here.
+\named{What remains open}
+The main question is whether the retained drop statistic admits a
+power saving on normal traces. The distinction between the initial
+memberships and their subsequent effects matters even for a short
+word. Lemma~\ref{lem:live} limits how many of them can start marked
+chains. It does not limit how much those chains contribute to $Q$
+once their members mix with later arrivals. Theorem~\ref{thm:single}
+controls a single source before such mixing.
 
+The example in Section~\ref{sec:period} suggests tracking the amount
+subtracted from a moving terminal, since the length of the branch
+leading to it can recur many times. Can one control the marked
+snapshot sums on normal traces while retaining activation and
+using only $O(C)$ cuts after initialization?
+A separate question is whether the loss in Theorem~\ref{thm:big}
+can be reduced enough to preserve an arbitrary little-$o$ saving.
+Unrestricted $o(\log\log n)$ competitiveness and dynamic optimality
+of splay trees remain open here.
+
+\clearpage
 \begin{thebibliography}{10}
-\small\setlength{\itemsep}{3pt}
+\setlength{\itemsep}{5pt}
 \bibitem{Chmel}
 P. Chmel, B. Haeupler, R. Hlad\'ik, M. Kouck\'y, A. Roeyskoe,
 V. Rozho\v n, O. Sladk\'y, and R. E. Tarjan.
-\href{https://arxiv.org/abs/2607.18498}{Splay trees are almost dynamically optimal}.
-arXiv:2607.18498, 2026.
+\href{https://arxiv.org/abs/2607.18498v1}{Splay trees are almost dynamically optimal}.
+arXiv:2607.18498v1, 2026.
 
 \bibitem{Cleary}
 S. Cleary and J. Taback.
 \href{https://doi.org/10.1016/j.ipl.2003.08.004}{Bounding restricted rotation distance}.
 \emph{Information Processing Letters} 88(5), 251--256, 2003.
 
+\bibitem{Heap}
+M. L. Fredman, R. Sedgewick, D. D. Sleator, and R. E. Tarjan.
+\href{https://doi.org/10.1007/BF01840439}{The pairing heap:
+a new form of self-adjusting heap}.
+\emph{Algorithmica} 1, 111--129, 1986.
+
 \bibitem{Iacono}
 J. Iacono.
-\href{https://arxiv.org/abs/2612.26453}{It is sufficient to beat the tortoise:
+\href{https://arxiv.org/abs/2612.26453v1}{It is sufficient to beat the tortoise:
 one rotation per access is as hard as dynamic optimality}.
-arXiv:2612.26453, 16 December 2026.
+arXiv:2612.26453v1, 16 December 2026.
 
 \bibitem{Levy}
 C. Levy and R. E. Tarjan.
@@ -1612,8 +1928,36 @@ In \emph{Proceedings of the Thirtieth Annual ACM--SIAM Symposium on Discrete Alg
 
 \bibitem{Greedy}
 M. Lewenstein.
-\href{https://arxiv.org/abs/2611.35169}{Greedy BST is $O(\log\log n)$-competitive}.
-arXiv:2611.35169, 2026.
+\href{https://arxiv.org/abs/2611.35169v1}{Greedy BST is $O(\log\log n)$-competitive}.
+arXiv:2611.35169v1, 2026.
+
+\bibitem{Atlas}
+V. Rozho\v n.
+\href{https://vaclavrozhon.github.io/dynamic-optimality/proof-atlas.html}{Dynamic
+optimality: Lean proof atlas}. Dependency graph exported 2 November
+2026, commit \texttt{9ea807f801}. See the module
+\texttt{LayerCompression} and the refined Splay endpoint
+\texttt{splay\_eg\_competitive}. The
+\href{https://vaclavrozhon.github.io/dynamic-optimality/}{project page}
+links to the repository overview, \emph{Refined Splay factor}.
+
+\bibitem{Signed}
+B. Sandlund.
+\href{https://github.com/brycesandlund/dynamic-optimality/blob/995cf25f2bb39f96e831789787b36eb2aea0d779/notes/splay-genuine-decreases.md}{Genuine
+gap decreases and a signed accounting target}.
+Research note, 16 September 2026, commit \texttt{995cf25f2b}.
+
+\bibitem{Deficit}
+B. Sandlund.
+\href{https://github.com/brycesandlund/dynamic-optimality/blob/995cf25f2bb39f96e831789787b36eb2aea0d779/notes/splay-transfer-deficit.md}{A
+smaller residual and the conversion margin}.
+Research note, 16 September 2026, commit \texttt{995cf25f2b}.
+
+\bibitem{Repay}
+B. Sandlund.
+\href{https://github.com/brycesandlund/dynamic-optimality/blob/995cf25f2bb39f96e831789787b36eb2aea0d779/notes/splay-transfer-repayment.md}{Repaying
+transfer deficits through their receiving entries}.
+Research note, 16 September 2026, commit \texttt{995cf25f2b}.
 
 \bibitem{Sinnamon}
 C. Sinnamon and R. E. Tarjan.
@@ -1627,12 +1971,12 @@ D. D. Sleator and R. E. Tarjan.
 
 \bibitem{Pure}
 R. E. Tarjan and X. Xu.
-\href{https://arxiv.org/abs/2607.23118}{Pure pairing heaps}.
-arXiv:2607.23118, 2026.
+\href{https://arxiv.org/abs/2607.23118v1}{Pure pairing heaps}.
+arXiv:2607.23118v1, 2026.
 
 \bibitem{Xu}
 X. Xu and R. E. Tarjan.
-\href{https://arxiv.org/abs/2612.27212}{Efficiency of the pairing heap}.
-arXiv:2612.27212, 2026.
+\href{https://arxiv.org/abs/2612.27212v1}{Efficiency of the pairing heap}.
+arXiv:2612.27212v1, 2026.
 \end{thebibliography}
 \end{document}

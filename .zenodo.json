@@ -4,7 +4,7 @@
   "publication_type": "preprint",
   "publisher": "Zenodo",
   "publication_date": "2026-12-22",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "language": "eng",
   "license": "mit",
   "creators": [
@@ -19,7 +19,7 @@
       "affiliations": []
     }
   ],
-  "description": "We give a subpolynomial bound in the label range for adjacent pairing games with arbitrary label resets. Applied to splay trees, the bound reduces fixed power savings in log log n to a weighted count of large subtractions on selected memberships. We derive a depth-drift estimate with an additive initialization term and a single-block bound for arbitrary initial height. At any fixed time the interiors of the corresponding Steiner trees are disjoint. A periodic sequence of shallow rotations shows that summing their sizes or their depth variations over time can overcharge by a factor of order log n, even after backward selection. We also establish a sharp logarithmic separation between the one-rotation tortoise optimum and the unrestricted offline optimum on the same sequence.",
+  "description": "We bound the number of adjacent pairings by a subpolynomial function of the label range per insertion or arbitrary reset. For splay trees we separate a linear initialization cost from a weighted count of large gap decreases on selected memberships. The count can still depend on the initial trees. For a normal comparator of cost C, depth drift D and maximum depth M, we prove a bound of O(n + C G log³(2G)), where G is a constant plus the rounded logarithm of 1 + min(D,M). We bound the activity of one initial block and prove disjointness of simultaneous Steiner interiors. A periodic execution with at most one shallow rotation per request admits a refinement in which the total marked interior size and depth variation each exceed the linear cost by a logarithmic factor. The construction allows long proper ribs, and a different refinement on the same execution erases the marks. We also prove a sharp logarithmic separation between the optimal one-rotation tortoise and the unrestricted offline optimum on the same request word.",
   "keywords": [
     "splay trees",
     "dynamic optimality",
