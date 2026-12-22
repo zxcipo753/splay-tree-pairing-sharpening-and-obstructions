@@ -1,0 +1,30 @@
+{
+  "title": "Pairing Bounds and Charging Obstructions for Splay Trees",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "publisher": "Zenodo",
+  "publication_date": "2026-12-22",
+  "version": "1.0.0",
+  "language": "eng",
+  "license": "mit",
+  "creators": [
+    {
+      "name": "Peng, Qian",
+      "orcid": "0009-0009-2486-2485",
+      "affiliations": []
+    },
+    {
+      "name": "Wu, Peiwei",
+      "orcid": "0009-0008-3096-1669",
+      "affiliations": []
+    }
+  ],
+  "description": "We give a subpolynomial bound in the label range for adjacent pairing games with arbitrary label resets. Applied to splay trees, the bound reduces fixed power savings in log log n to a weighted count of large subtractions on selected memberships. We derive a depth-drift estimate with an additive initialization term and a single-block bound for arbitrary initial height. At any fixed time the interiors of the corresponding Steiner trees are disjoint. A periodic sequence of shallow rotations shows that summing their sizes or their depth variations over time can overcharge by a factor of order log n, even after backward selection. We also establish a sharp logarithmic separation between the one-rotation tortoise optimum and the unrestricted offline optimum on the same sequence.",
+  "keywords": [
+    "splay trees",
+    "dynamic optimality",
+    "binary search trees",
+    "amortized analysis",
+    "pairing games"
+  ]
+}
